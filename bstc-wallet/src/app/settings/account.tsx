@@ -1,3 +1,4 @@
+import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -15,16 +16,31 @@ import {
   ScreenHeader,
 } from '@/components/ui';
 import { colors, icons, radii, spacing, typography } from '@/theme';
-import { useWalletState } from '@/state/wallet-state';
+import { confirmSignOut, useWalletState } from '@/state/wallet-state';
 
 export default function AccountDetailsScreen() {
   const router = useRouter();
-  const { signOut } = useWalletState();
+  const { walletName, address, networkLabel, activeChain, isLocked, signOut } = useWalletState();
   const [copied, setCopied] = useState(false);
 
+  const displayAddress = address
+    ? `${address.slice(0, 6)}...${address.slice(-4)}`
+    : 'No active address';
+  const initials = walletName
+    ? walletName
+        .split(' ')
+        .map((p) => p[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase()
+    : 'BW';
+
   const handleCopyId = () => {
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    if (address) {
+      Clipboard.setStringAsync(address);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
   };
 
   return (
@@ -45,25 +61,16 @@ export default function AccountDetailsScreen() {
       {/* Profile Header Module */}
       <View style={styles.profileHeader}>
         <View style={styles.avatarWrap}>
-          <Avatar initials="AV" size={80} />
+          <Avatar initials={initials} size={80} />
           <View style={styles.avatarBadge}>
             <Icon name={icons.checkCircle} size={16} color={colors.success} />
           </View>
         </View>
 
         <HeadlineText weight="600" style={styles.profileName}>
-          Alex Vance
+          {walletName || 'BSTC Wallet'}
         </HeadlineText>
-        <MonoText style={styles.profileEmail}>alex.vance@gmail.com</MonoText>
-
-        <Pressable
-          onPress={() => {}}
-          style={({ pressed }) => [styles.editProfileBtn, pressed && styles.btnPressed]}>
-          <Icon name={icons.edit} size={14} color={colors.primaryTint} />
-          <BodyText weight="600" style={styles.editProfileText}>
-            Edit Profile
-          </BodyText>
-        </Pressable>
+        <MonoText style={styles.profileEmail}>{displayAddress}</MonoText>
       </View>
 
       <View style={styles.divider} />
@@ -75,19 +82,19 @@ export default function AccountDetailsScreen() {
         </BodyText>
 
         <Card variant="low" padding="none" style={styles.detailsCard}>
-          {/* Account ID */}
+          {/* Account ID / Address */}
           <View style={styles.row}>
             <View style={styles.rowLeft}>
-              <BodyText style={styles.rowLabel}>Account ID</BodyText>
-              <MonoText weight="500" style={styles.idValue}>
-                BSTC-8829-4102
+              <BodyText style={styles.rowLabel}>Active Address</BodyText>
+              <MonoText weight="500" style={styles.idValue} numberOfLines={1}>
+                {address || '0x...'}
               </MonoText>
             </View>
             <Pressable
               onPress={handleCopyId}
               hitSlop={8}
               accessibilityRole="button"
-              accessibilityLabel="Copy Account ID"
+              accessibilityLabel="Copy Active Address"
               style={({ pressed }) => [styles.copyBtn, pressed && styles.btnPressed]}>
               <Icon
                 name={copied ? icons.check : icons.copy}
@@ -99,21 +106,23 @@ export default function AccountDetailsScreen() {
 
           <View style={styles.innerDivider} />
 
-          {/* Connected Google Account */}
-          <Pressable
-            onPress={() => {}}
+          {/* Active Network */}
+          <Pressable accessibilityRole="button"
+            onPress={() => router.push('/settings/network-management')}
             style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
             <View style={styles.rowLeft}>
-              <BodyText style={styles.rowLabel}>Connected Google Account</BodyText>
+              <BodyText style={styles.rowLabel}>Active Network</BodyText>
               <View style={styles.googleAccountRow}>
                 <View style={styles.activeDot} />
-                <BodyText style={styles.rowValue}>alex.vance@gmail.com</BodyText>
+                <BodyText style={styles.rowValue}>
+                  {networkLabel} ({activeChain === 'sepolia' ? 'Testnet' : 'Mainnet'})
+                </BodyText>
               </View>
             </View>
             <View style={styles.rowRight}>
               <View style={styles.activeBadge}>
                 <BodyText weight="600" style={styles.activeBadgeText}>
-                  Active
+                  {isLocked ? 'Locked' : 'Active'}
                 </BodyText>
               </View>
               <Icon name={icons.chevronRight} size={18} color={colors.outline} />
@@ -123,7 +132,7 @@ export default function AccountDetailsScreen() {
           <View style={styles.innerDivider} />
 
           {/* Account Security Tier */}
-          <Pressable
+          <Pressable accessibilityRole="button"
             onPress={() => router.push('/settings/security')}
             style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
             <View style={styles.rowLeft}>
@@ -131,7 +140,7 @@ export default function AccountDetailsScreen() {
               <View style={styles.tierRow}>
                 <Icon name={icons.verified} size={15} color={colors.success} />
                 <BodyText weight="500" style={styles.rowValue}>
-                  Verified • Enclave Protected
+                  Android Keystore • AES-256-GCM
                 </BodyText>
               </View>
             </View>
@@ -140,17 +149,17 @@ export default function AccountDetailsScreen() {
 
           <View style={styles.innerDivider} />
 
-          {/* Member Since */}
+          {/* Derivation Standard */}
           <View style={styles.row}>
             <View style={styles.rowLeft}>
-              <BodyText style={styles.rowLabel}>Member Since</BodyText>
+              <BodyText style={styles.rowLabel}>Derivation Standard</BodyText>
               <BodyText weight="500" style={styles.rowValue}>
-                October 2023
+                BIP-39 / BIP-44 (m/44'/60'/0'/0/0)
               </BodyText>
             </View>
             <View style={styles.tierBadge}>
               <BodyText weight="600" style={styles.tierBadgeText}>
-                Institutional Tier 1
+                Non-Custodial
               </BodyText>
             </View>
           </View>
@@ -164,10 +173,12 @@ export default function AccountDetailsScreen() {
           variant="destructive"
           icon={<Icon name={icons.logout} size={18} color={colors.error} />}
           iconRight={<Icon name={icons.arrowForward} size={16} color={colors.error} />}
-          onPress={() => {
-            signOut();
-            if (router.canDismiss()) { router.dismissAll(); } router.replace('/welcome');
-          }}
+          onPress={() =>
+            confirmSignOut(() => {
+              signOut();
+              if (router.canDismiss()) { router.dismissAll(); } router.replace('/welcome');
+            })
+          }
           style={styles.signOutBtn}
         />
         <MonoText style={styles.versionText}>

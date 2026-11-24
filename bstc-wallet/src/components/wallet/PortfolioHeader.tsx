@@ -6,6 +6,7 @@ import { colors, icons, radii, spacing, typography } from '@/theme';
 type PortfolioHeaderProps = {
   totalBalance: string;
   changeLabel: string;
+  changePositive?: boolean;
   currency?: string;
   hidden?: boolean;
   onToggleVisibility?: () => void;
@@ -14,10 +15,16 @@ type PortfolioHeaderProps = {
 export function PortfolioHeader({
   totalBalance,
   changeLabel,
+  changePositive,
   currency = 'USD',
   hidden = false,
   onToggleVisibility,
 }: PortfolioHeaderProps) {
+  const isPositive =
+    changePositive !== undefined
+      ? changePositive
+      : !changeLabel.trim().startsWith('-');
+
   return (
     <View style={styles.wrap}>
       <View style={styles.topRow}>
@@ -49,9 +56,15 @@ export function PortfolioHeader({
       </HeadlineText>
 
       <View style={styles.changeRow}>
-        <View style={styles.changeChip}>
-          <Icon name={icons.trendingUp} size={15} color={colors.success} />
-          <MonoText weight="600" style={styles.changeText}>
+        <View style={[styles.changeChip, !isPositive && styles.changeChipNegative]}>
+          <Icon
+            name={isPositive ? icons.trendingUp : icons.trendingDown}
+            size={15}
+            color={isPositive ? colors.success : colors.error}
+          />
+          <MonoText
+            weight="600"
+            style={[styles.changeText, !isPositive && styles.changeTextNegative]}>
             {hidden ? '••••' : changeLabel}
           </MonoText>
         </View>
@@ -114,9 +127,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(14, 203, 129, 0.2)',
   },
+  changeChipNegative: {
+    backgroundColor: colors.errorMuted,
+    borderColor: 'rgba(246, 70, 93, 0.2)',
+  },
   changeText: {
     ...typography.dataMonoSm,
     color: colors.success,
+  },
+  changeTextNegative: {
+    color: colors.error,
   },
   changeCaption: {
     ...typography.caption,

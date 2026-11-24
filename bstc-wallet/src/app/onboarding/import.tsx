@@ -1,3 +1,4 @@
+import * as Clipboard from 'expo-clipboard';
 import { useState, useRef, useEffect } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -11,7 +12,6 @@ import {
   Screen,
   ScreenHeader,
   SegmentedControl,
-  Toggle,
   FeedbackModal,
 } from '@/components/ui';
 import { colors, icons, radii, spacing, typography, resolveFontFamily } from '@/theme';
@@ -22,7 +22,6 @@ export default function ImportWalletScreen() {
   const [wordMode, setWordMode] = useState<'12' | '24'>('12');
   const [phrase, setPhrase] = useState('');
   const [walletName, setWalletName] = useState('BSTC Wallet 01');
-  const [biometricsEnabled, setBiometricsEnabled] = useState(true);
 
   const [importing, setImporting] = useState(false);
   const [importStatus, setImportStatus] = useState<'idle' | 'success' | 'error'>('idle');
@@ -41,19 +40,15 @@ export default function ImportWalletScreen() {
   const words = phrase.trim().split(/\s+/).filter(Boolean);
   const wordCount = phrase.trim() === '' ? 0 : words.length;
 
-  const handlePaste = () => {
-    // Demo mock paste words
-    const sampleWords = [
-      'glance', 'matrix', 'velvet', 'rocket', 'canyon', 'harbor',
-      'timber', 'whisper', 'fossil', 'shield', 'quantum', 'beacon',
-    ];
-    if (wordMode === '24') {
-      sampleWords.push(
-        'galaxy', 'orbit', 'stellar', 'plasma', 'cosmic', 'zenith',
-        'nova', 'nebula', 'gravity', 'pulsar', 'vortex', 'meteor'
-      );
+  const handlePaste = async () => {
+    try {
+      const text = (await Clipboard.getStringAsync()).trim();
+      if (text) {
+        setPhrase(text);
+      }
+    } catch {
+      // Non-critical clipboard error
     }
-    setPhrase(sampleWords.join(' '));
   };
 
   const handleImport = async () => {
@@ -111,7 +106,7 @@ export default function ImportWalletScreen() {
           <BodyText weight="600" style={styles.inputLabel}>
             Secret Recovery Phrase
           </BodyText>
-          <Pressable
+          <Pressable accessibilityRole="button"
             onPress={handlePaste}
             style={({ pressed }) => [styles.pasteBtn, pressed && styles.btnPressed]}>
             <Icon name={icons.copy} size={14} color={colors.primaryTint} />
@@ -151,7 +146,7 @@ export default function ImportWalletScreen() {
             </BodyText>
           </View>
           {phrase.length > 0 ? (
-            <Pressable onPress={() => setPhrase('')}>
+            <Pressable accessibilityRole="button" onPress={() => setPhrase('')}>
               <BodyText style={styles.clearText}>Clear</BodyText>
             </Pressable>
           ) : null}
@@ -167,28 +162,6 @@ export default function ImportWalletScreen() {
           placeholder="e.g. My Primary Wallet"
         />
       </View>
-
-      {/* Biometric Toggle Card */}
-      <Card variant="low" style={styles.settingCard}>
-        <View style={styles.settingLeft}>
-          <View style={styles.settingIconWrap}>
-            <Icon name={icons.fingerprint} size={22} color={colors.primaryTint} />
-          </View>
-          <View style={styles.settingMeta}>
-            <BodyText weight="600" style={styles.settingTitle}>
-              Biometric Authentication
-            </BodyText>
-            <BodyText style={styles.settingDesc}>
-              Sign transactions with Face ID / fingerprint
-            </BodyText>
-          </View>
-        </View>
-        <Toggle
-          value={biometricsEnabled}
-          onValueChange={setBiometricsEnabled}
-          accessibilityLabel="Toggle biometric authentication"
-        />
-      </Card>
 
       {/* Warning Callout */}
       <Card variant="low" style={styles.warningCard}>
@@ -302,38 +275,6 @@ const styles = StyleSheet.create({
   },
   fieldSection: {
     gap: 6,
-  },
-  settingCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: spacing.md,
-  },
-  settingLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    flex: 1,
-  },
-  settingIconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: radii.lg,
-    backgroundColor: colors.surfaceContainer,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  settingMeta: {
-    flex: 1,
-    gap: 2,
-  },
-  settingTitle: {
-    fontSize: 15,
-    color: colors.textPrimary,
-  },
-  settingDesc: {
-    ...typography.caption,
-    color: colors.outline,
   },
   warningCard: {
     flexDirection: 'row',

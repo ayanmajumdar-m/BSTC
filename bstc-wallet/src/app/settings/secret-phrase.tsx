@@ -1,3 +1,4 @@
+import * as Clipboard from 'expo-clipboard';
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -10,19 +11,43 @@ import {
   Screen,
   ScreenHeader,
 } from '@/components/ui';
+import { useWalletState } from '@/state/wallet-state';
 import { colors, icons, radii, spacing, typography } from '@/theme';
 
 export default function SecretPhraseScreen() {
   const router = useRouter();
   const { name } = useLocalSearchParams<{ name: string }>();
+  const { getRecoveryPhrase } = useWalletState();
   const [revealed, setRevealed] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [words, setWords] = useState<string[]>([]);
+  const [copied, setCopied] = useState(false);
 
-  // Mock phrase for UI demonstration
-  const mockPhrase = [
-    'ocean', 'sunset', 'breeze', 'mountain',
-    'river', 'valley', 'forest', 'meadow',
-    'crystal', 'shadow', 'echo', 'journey'
-  ];
+  const handleToggleReveal = async () => {
+    if (revealed) {
+      setRevealed(false);
+      setWords([]);
+    } else {
+      setLoading(true);
+      try {
+        const fetchedWords = await getRecoveryPhrase();
+        setWords(fetchedWords);
+        setRevealed(true);
+      } catch (err) {
+        console.error('Failed to reveal secret phrase:', err);
+      } finally {
+        setLoading(false);
+      }
+    }
+  };
+
+  const handleCopy = () => {
+    if (words.length > 0) {
+      Clipboard.setStringAsync(words.join(' '));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
+  };
 
   return (
     <Screen scroll contentContainerStyle={styles.content}>
@@ -44,7 +69,7 @@ export default function SecretPhraseScreen() {
       <Card variant="low" padding={spacing.lg} style={styles.phraseCard}>
         {revealed ? (
           <View style={styles.grid}>
-            {mockPhrase.map((word, i) => (
+            {words.map((word, i) => (
               <View key={i} style={styles.wordBadge}>
                 <BodyText style={styles.wordIndex}>{i + 1}</BodyText>
                 <BodyText style={styles.wordText} weight="500">{word}</BodyText>
@@ -65,15 +90,17 @@ export default function SecretPhraseScreen() {
         <Button
           label={revealed ? 'Hide Phrase' : 'Reveal Secret Phrase'}
           variant={revealed ? 'secondary' : 'primary'}
-          onPress={() => setRevealed(!revealed)}
+          loading={loading}
+          disabled={loading}
+          onPress={handleToggleReveal}
           style={styles.actionBtn}
         />
         {revealed && (
           <Button
-            label="Copy to Clipboard"
+            label={copied ? 'Copied' : 'Copy to Clipboard'}
             variant="ghost"
-            icon={<Icon name={icons.copy} size={18} color={colors.primaryTint} />}
-            onPress={() => {}}
+            icon={<Icon name={copied ? icons.check : icons.copy} size={18} color={colors.primaryTint} />}
+            onPress={handleCopy}
             style={styles.actionBtn}
           />
         )}

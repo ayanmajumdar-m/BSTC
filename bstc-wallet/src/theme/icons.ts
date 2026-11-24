@@ -86,6 +86,7 @@ export const icons = {
   flashlightOn: 'flashlight_on',
   flashlightOff: 'flashlight_off',
   image: 'image',
+  inbox: 'inbox',
 } as const;
 
 export type IconName = (typeof icons)[keyof typeof icons];

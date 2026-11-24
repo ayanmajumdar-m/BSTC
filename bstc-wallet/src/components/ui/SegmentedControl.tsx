@@ -1,4 +1,4 @@
-import { Pressable, ScrollView, StyleSheet } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { BodyText } from '@/components/ui/Icon';
 import { colors, radii, spacing, typography } from '@/theme';
@@ -51,7 +51,7 @@ export function SegmentedControl({
     );
   }
 
-  return <>{content}</>;
+  return <View style={styles.row}>{content}</View>;
 }
 
 /** Non-scrolling inline row wrapper used on Wallet Home */

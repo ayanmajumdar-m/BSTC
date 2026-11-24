@@ -24,7 +24,7 @@ const bstcDarkTheme = {
 };
 
 function RootNavigation() {
-  const { hasWallet } = useWalletState();
+  const { hasWallet, isLoading } = useWalletState();
   const segments = useSegments();
   const router = useRouter();
   const [navReady, setNavReady] = useState(false);
@@ -37,7 +37,7 @@ function RootNavigation() {
   }, []);
 
   useEffect(() => {
-    if (!navReady) return;
+    if (!navReady || isLoading) return;
     const rootSegment = segments[0] as string | undefined;
     const isWelcomeOrOnboarding = rootSegment === 'welcome' || rootSegment === 'onboarding';
 
@@ -46,7 +46,7 @@ function RootNavigation() {
     } else if (hasWallet && rootSegment === 'welcome') {
       if (router.canDismiss()) { router.dismissAll(); } router.replace('/(tabs)');
     }
-  }, [hasWallet, navReady, segments, router]);
+  }, [hasWallet, isLoading, navReady, segments, router]);
 
   return (
     <Stack screenOptions={{ headerShown: false }}>

@@ -21,7 +21,7 @@ export function ScreenHeader({
   if (large) {
     return (
       <View style={styles.largeRow}>
-        <HeadlineText weight="600" style={styles.largeTitle}>
+        <HeadlineText weight="600" style={styles.largeTitle} accessibilityRole="header">
           {title}
         </HeadlineText>
         {right}
@@ -41,10 +41,14 @@ export function ScreenHeader({
             style={styles.backBtn}>
             <Icon name={icons.arrowBack} size={24} color={colors.textPrimary} />
           </Pressable>
-        ) : (
-          <View style={styles.backSpacer} />
-        )}
-        <HeadlineText weight="600" style={styles.title} numberOfLines={1}>
+        ) : null}
+        <HeadlineText
+          weight="600"
+          style={styles.title}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
+          accessibilityRole="header">
           {title}
         </HeadlineText>
       </View>

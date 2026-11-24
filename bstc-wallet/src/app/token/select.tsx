@@ -9,7 +9,7 @@ import {
   SearchBar,
   TokenRow,
 } from '@/components/ui';
-import { getPortfolioSnapshot } from '@/services/mockWallet';
+import { usePortfolio } from '@/hooks/usePortfolio';
 import { colors, spacing } from '@/theme';
 
 export default function SelectTokenScreen() {
@@ -17,7 +17,7 @@ export default function SelectTokenScreen() {
   const { target } = useLocalSearchParams<{ target?: string }>();
   const [search, setSearch] = useState('');
 
-  const { tokens } = getPortfolioSnapshot();
+  const { tokens } = usePortfolio();
 
   const filteredTokens = tokens.filter((token) => {
     const q = search.trim().toLowerCase();

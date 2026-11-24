@@ -1,3 +1,4 @@
+import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -18,36 +19,140 @@ import {
   TransactionRow,
 } from '@/components/ui';
 import { getTokenDetail } from '@/services/mockWallet';
+import { SEPOLIA_USDC_ADDRESS } from '@/config/tokens';
+import { useWalletState } from '@/state/wallet-state';
 import { colors, icons, radii, spacing, typography } from '@/theme';
 
 export default function TokenDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const token = getTokenDetail(id);
+  const {
+    hasWallet,
+    isLocked,
+    formattedBalance,
+    activeChain,
+    tokenBalances,
+    transactions,
+  } = useWalletState();
+
+  const isSepolia = activeChain === 'sepolia';
+  const isSepoliaUsdc =
+    (id === 'sepolia-usdc' || id === 'usdc' || token.id === 'usdc') && isSepolia;
+  const isConnectedSepoliaUsdc = isSepoliaUsdc && hasWallet && !isLocked;
+  const sepoliaUsdcBalance = tokenBalances['usdc-sepolia']?.formatted ?? '0.00';
+
+  const isEth = !isSepoliaUsdc && (id === 'eth' || id === 'sepolia-eth' || token.id === 'eth');
+  const isConnectedEth = isEth && hasWallet && !isLocked;
+
+  const isSupportedOnActiveChain = isConnectedEth || isConnectedSepoliaUsdc;
+
+  const displayBalanceRaw = isConnectedEth
+    ? formattedBalance
+    : isConnectedSepoliaUsdc
+    ? sepoliaUsdcBalance
+    : '0.00';
+
+  const displaySymbol =
+    isConnectedEth && isSepolia
+      ? 'SepoliaETH'
+      : isConnectedSepoliaUsdc
+      ? 'USDC'
+      : token.symbol;
+
+  const displayName = isConnectedSepoliaUsdc
+    ? 'USD Coin'
+    : isConnectedEth && isSepolia
+    ? 'Sepolia Ether'
+    : token.name;
+
+  const displayNetwork = isConnectedEth
+    ? isSepolia
+      ? 'Sepolia'
+      : 'Mainnet'
+    : isConnectedSepoliaUsdc
+    ? 'Sepolia'
+    : isSepolia
+    ? 'Sepolia'
+    : 'Mainnet';
+
+  const displayBalanceUsd = isConnectedEth
+    ? activeChain === 'sepolia'
+      ? '$0.00'
+      : ((parseFloat(formattedBalance) || 0) * 3450.2).toLocaleString('en-US', {
+          style: 'currency',
+          currency: 'USD',
+        })
+    : isConnectedSepoliaUsdc
+    ? ((parseFloat(sepoliaUsdcBalance) || 0) * 1.0).toLocaleString('en-US', {
+        style: 'currency',
+        currency: 'USD',
+      })
+    : '$0.00';
+
+  const contractAddress = isConnectedSepoliaUsdc
+    ? SEPOLIA_USDC_ADDRESS
+    : token.contractAddress;
 
   const [copied, setCopied] = useState(false);
 
   const handleCopyContract = () => {
+    Clipboard.setStringAsync(contractAddress);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
   const truncatedContract =
-    token.contractAddress.length > 14
-      ? `${token.contractAddress.slice(0, 5)}...${token.contractAddress.slice(-4)}`
-      : token.contractAddress;
+    contractAddress.length > 14
+      ? `${contractAddress.slice(0, 5)}...${contractAddress.slice(-4)}`
+      : contractAddress;
+
+  const relevantTransactions = (transactions ?? [])
+    .filter((tx) => {
+      if (isConnectedSepoliaUsdc) {
+        return tx.tokenSymbol === 'USDC' || tx.tokenAddress?.toLowerCase() === SEPOLIA_USDC_ADDRESS.toLowerCase();
+      }
+      if (isConnectedEth) {
+        return !tx.tokenSymbol;
+      }
+      return false;
+    })
+    .map((tx) => {
+      const isTokenTx = Boolean(tx.tokenSymbol && tx.tokenAmount);
+      const title = isTokenTx
+        ? `Sent ${tx.tokenSymbol}`
+        : `Sent ${tx.chainKey === 'sepolia' ? 'SepoliaETH' : 'Ethereum'}`;
+      const primaryAmount = isTokenTx
+        ? `-${tx.tokenAmount} ${tx.tokenSymbol}`
+        : `-${tx.amountEth} ETH`;
+
+      return {
+        id: tx.id || tx.txHash || `tx-${tx.nonce}`,
+        kind: 'sent' as const,
+        title,
+        subtitle: `${tx.chainKey === 'sepolia' ? 'Sepolia' : 'Mainnet'} • ${tx.to.slice(0, 6)}...${tx.to.slice(-4)}`,
+        primaryAmount,
+        secondaryAmount:
+          tx.status === 'confirmed'
+            ? `Confirmed • Block #${tx.blockNumber ?? ''}`
+            : tx.status === 'failed'
+            ? `Failed • ${tx.errorMessage ?? 'Reverted'}`
+            : 'Pending...',
+        amountPositive: false,
+      };
+    });
 
   return (
     <Screen scroll contentContainerStyle={styles.content}>
       {/* Top App Bar Header */}
       <ScreenHeader
-        title={token.name}
+        title={displayName}
         onBack={() => router.back()}
         right={
           <View style={styles.headerRight}>
             <View style={styles.networkBadgeWrap}>
               <BodyText weight="600" style={styles.networkBadgeText}>
-                {token.networkBadge ?? token.networkLabel ?? 'Mainnet'}
+                {displayNetwork}
               </BodyText>
             </View>
             <IconButton
@@ -67,33 +172,36 @@ export default function TokenDetailScreen() {
         <View style={styles.iconCircle}>
           <HeadlineText
             weight="700"
-            style={[styles.glyph, { color: token.iconColor }]}>
-            {token.iconGlyph}
+            style={[
+              styles.glyph,
+              { color: isConnectedSepoliaUsdc ? '#2775CA' : token.iconColor },
+            ]}>
+            {isConnectedSepoliaUsdc ? '$' : isConnectedEth ? 'Ξ' : token.iconGlyph}
           </HeadlineText>
-          {token.networkBadge ? (
+          {displayNetwork ? (
             <View style={styles.miniBadge}>
               <BodyText weight="700" style={styles.miniBadgeText}>
-                {token.networkBadge}
+                {displayNetwork}
               </BodyText>
             </View>
           ) : null}
         </View>
 
         <BodyText style={styles.balanceCaption}>
-          {token.name} Balance
+          {displayName} Balance
         </BodyText>
 
         <View style={styles.balanceRow}>
           <HeadlineText weight="700" style={styles.balanceAmount}>
-            {token.balanceRaw}
+            {displayBalanceRaw}
           </HeadlineText>
           <HeadlineText weight="600" style={styles.balanceSymbol}>
-            {token.symbol}
+            {displaySymbol}
           </HeadlineText>
         </View>
 
         <MonoText weight="600" style={styles.fiatAmount}>
-          {token.balanceUsd}{' '}
+          {displayBalanceUsd}{' '}
           <BodyText style={styles.fiatUnit}>USD</BodyText>
         </MonoText>
 
@@ -137,10 +245,17 @@ export default function TokenDetailScreen() {
           label="Send"
           icon={<Icon name={icons.northEast} size={18} color="#FFFFFF" />}
           style={styles.actionBtn}
+          disabled={!isSupportedOnActiveChain}
           onPress={() =>
             router.push({
               pathname: '/send',
-              params: { tokenId: token.id },
+              params: {
+                tokenId: isConnectedSepoliaUsdc
+                  ? 'sepolia-usdc'
+                  : isSepolia
+                  ? 'sepolia-eth'
+                  : 'eth',
+              },
             })
           }
         />
@@ -157,11 +272,26 @@ export default function TokenDetailScreen() {
           onPress={() =>
             router.push({
               pathname: '/receive',
-              params: { tokenId: token.id },
+              params: {
+                tokenId: isConnectedSepoliaUsdc
+                  ? 'sepolia-usdc'
+                  : isSepolia
+                  ? 'sepolia-eth'
+                  : 'eth',
+              },
             })
           }
         />
       </View>
+
+      {!isSupportedOnActiveChain ? (
+        <View style={styles.unsupportedCard}>
+          <Icon name={icons.info} size={16} color={colors.outline} />
+          <BodyText style={styles.unsupportedText}>
+            {displayName} is not available on active network ({displayNetwork}).
+          </BodyText>
+        </View>
+      ) : null}
 
       {/* Quick Stats Bento Card */}
       <Card variant="low" style={styles.statsCard}>
@@ -232,13 +362,21 @@ export default function TokenDetailScreen() {
         </View>
 
         <View style={styles.txList}>
-          {token.recentTransactions.map((tx) => (
-            <TransactionRow
-              key={tx.id}
-              tx={tx}
-              onPress={() => router.push(`/history/${tx.id}`)}
-            />
-          ))}
+          {relevantTransactions.length > 0 ? (
+            relevantTransactions.map((tx) => (
+              <TransactionRow
+                key={tx.id}
+                tx={tx}
+                onPress={() => router.push(`/history/${tx.id}`)}
+              />
+            ))
+          ) : (
+            <View style={styles.emptyTxWrap}>
+              <BodyText style={styles.emptyTxText}>
+                No recent transactions for {displayName}
+              </BodyText>
+            </View>
+          )}
         </View>
       </View>
     </Screen>
@@ -467,5 +605,35 @@ const styles = StyleSheet.create({
   },
   txList: {
     gap: spacing.sm,
+  },
+  unsupportedCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: 'rgba(132, 142, 156, 0.1)',
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    borderRadius: radii.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  unsupportedText: {
+    ...typography.bodySecondary,
+    color: colors.outline,
+    flex: 1,
+  },
+  emptyTxWrap: {
+    paddingVertical: spacing.xl,
+    paddingHorizontal: spacing.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surfaceContainer,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+  },
+  emptyTxText: {
+    ...typography.bodySecondary,
+    color: colors.outline,
   },
 });

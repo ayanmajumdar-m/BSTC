@@ -27,20 +27,14 @@ const INITIAL_WALLETS: WalletItem[] = [
   {
     id: 'wallet-1',
     name: 'Main Wallet',
-    address: '0x71C...3a9F',
-    chains: 'BSC / ETH',
-  },
-  {
-    id: 'wallet-2',
-    name: 'Trading Vault',
-    address: '0x48A...9F21',
-    chains: 'Polygon / Arbitrum',
+    address: '',
+    chains: 'Multi-chain',
   },
 ];
 
 export default function WalletManagementScreen() {
   const router = useRouter();
-  const { walletName, setWalletName } = useWalletState();
+  const { walletName, setWalletName, address } = useWalletState();
   const [wallets, setWallets] = useState<WalletItem[]>(INITIAL_WALLETS);
 
   const [activeMenuWallet, setActiveMenuWallet] = useState<WalletItem | null>(null);
@@ -87,17 +81,17 @@ export default function WalletManagementScreen() {
 
       <View style={styles.subtitleWrap}>
         <BodyText style={styles.subtitle}>
-          Manage your seed phrases, private keys, and connected accounts.
+          Select a wallet or add one.
         </BodyText>
       </View>
 
       <View style={styles.section}>
         <View style={styles.sectionHeaderRow}>
           <BodyText weight="600" style={styles.sectionHeader}>
-            YOUR WALLETS
+            Wallets
           </BodyText>
           <MonoText style={styles.sectionCount}>
-            {wallets.length} Connected
+            {wallets.length}
           </MonoText>
         </View>
 
@@ -111,7 +105,7 @@ export default function WalletManagementScreen() {
             return (
               <View key={wallet.id}>
                 {index > 0 ? <View style={styles.divider} /> : null}
-                <Pressable
+                <Pressable accessibilityRole="button"
                   onPress={() => handleSelectWallet(wallet)}
                   style={({ pressed }) => [
                     styles.walletRow,
@@ -138,11 +132,11 @@ export default function WalletManagementScreen() {
                           </View>
                         ) : null}
                       </View>
-                      <View style={styles.addressRow}>
+                      <View style={wallet.id === 'wallet-1' ? styles.addressRowMain : styles.addressRow}>
                         <MonoText style={styles.addressText}>
-                          {wallet.address}
+                          {wallet.id === 'wallet-1' && address ? `${address.slice(0, 6)}...${address.slice(-4)}` : wallet.address}
                         </MonoText>
-                        <View style={styles.chainDot} />
+                        {wallet.id !== 'wallet-1' ? <View style={styles.chainDot} /> : null}
                         <BodyText style={styles.chainText}>
                           {wallet.chains}
                         </BodyText>
@@ -170,11 +164,11 @@ export default function WalletManagementScreen() {
 
       <View style={styles.section}>
         <BodyText weight="600" style={styles.sectionHeader}>
-          ADD & CONNECT
+          Add wallet
         </BodyText>
 
         <Card variant="low" padding="none" style={styles.actionCardGroup}>
-          <Pressable
+          <Pressable accessibilityRole="button"
             onPress={() => router.push('/onboarding/create')}
             style={({ pressed }) => [styles.actionRow, pressed && styles.rowPressed]}>
             <View style={styles.actionLeft}>
@@ -183,10 +177,7 @@ export default function WalletManagementScreen() {
               </View>
               <View style={styles.actionMeta}>
                 <BodyText weight="600" style={styles.actionTitle}>
-                  Create New Wallet
-                </BodyText>
-                <BodyText style={styles.actionDesc}>
-                  Generate a new multi-chain seed address
+                  Create Wallet
                 </BodyText>
               </View>
             </View>
@@ -195,7 +186,7 @@ export default function WalletManagementScreen() {
 
           <View style={styles.divider} />
 
-          <Pressable
+          <Pressable accessibilityRole="button"
             onPress={() => router.push('/onboarding/import')}
             style={({ pressed }) => [styles.actionRow, pressed && styles.rowPressed]}>
             <View style={styles.actionLeft}>
@@ -204,10 +195,7 @@ export default function WalletManagementScreen() {
               </View>
               <View style={styles.actionMeta}>
                 <BodyText weight="600" style={styles.actionTitle}>
-                  Import Existing Wallet
-                </BodyText>
-                <BodyText style={styles.actionDesc}>
-                  Restore from seed phrase or private key
+                  Import Wallet
                 </BodyText>
               </View>
             </View>
@@ -218,13 +206,13 @@ export default function WalletManagementScreen() {
 
       {/* Floating Menu Modal */}
       <Modal visible={!!activeMenuWallet} transparent animationType="fade">
-        <Pressable style={styles.modalOverlay} onPress={() => setActiveMenuWallet(null)}>
+        <Pressable accessibilityRole="button" style={styles.modalOverlay} onPress={() => setActiveMenuWallet(null)}>
           <View style={styles.modalMenu}>
             <BodyText weight="600" style={styles.modalHeader}>
               {activeMenuWallet?.name} Options
             </BodyText>
             <View style={styles.divider} />
-            <Pressable
+            <Pressable accessibilityRole="button"
               style={styles.modalMenuItem}
               onPress={() => {
                 const w = activeMenuWallet;
@@ -235,7 +223,7 @@ export default function WalletManagementScreen() {
               <Icon name={icons.edit} size={20} color={colors.textPrimary} />
               <BodyText style={styles.modalMenuText}>Rename Wallet</BodyText>
             </Pressable>
-            <Pressable
+            <Pressable accessibilityRole="button"
               style={styles.modalMenuItem}
               onPress={() => {
                 const w = activeMenuWallet;
@@ -245,7 +233,7 @@ export default function WalletManagementScreen() {
               <Icon name={icons.security} size={20} color={colors.textPrimary} />
               <BodyText style={styles.modalMenuText}>Show Secret Phrase</BodyText>
             </Pressable>
-            <Pressable
+            <Pressable accessibilityRole="button"
               style={styles.modalMenuItem}
               onPress={() => {
                 const w = activeMenuWallet;
@@ -370,10 +358,13 @@ const styles = StyleSheet.create({
   nameRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
+    minWidth: 0,
   },
   walletName: {
+    flexShrink: 0,
     fontSize: 15,
+    lineHeight: 20,
     color: colors.textPrimary,
   },
   activePill: {
@@ -393,6 +384,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+  },
+  addressRowMain: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
   },
   addressText: {
     ...typography.caption,
@@ -436,15 +432,10 @@ const styles = StyleSheet.create({
   },
   actionMeta: {
     flex: 1,
-    gap: 2,
   },
   actionTitle: {
     fontSize: 15,
     color: colors.textPrimary,
-  },
-  actionDesc: {
-    ...typography.caption,
-    color: colors.outline,
   },
   divider: {
     height: 1,

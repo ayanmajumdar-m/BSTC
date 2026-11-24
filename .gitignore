@@ -43,3 +43,9 @@ Pods/
 **/.DS_Store
 Thumbs.db
 **/*.log
+
+# Graphify Transient Cache & Backups
+graphify-out/cache/
+graphify-out/.*
+graphify-out/20*
+

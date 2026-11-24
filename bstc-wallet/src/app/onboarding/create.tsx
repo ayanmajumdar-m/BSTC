@@ -1,19 +1,35 @@
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import {
   BodyText,
   Button,
-  Card,
   HeadlineText,
   Icon,
   Screen,
   ScreenHeader,
 } from '@/components/ui';
+import { useWalletState } from '@/state/wallet-state';
 import { colors, icons, radii, spacing, typography } from '@/theme';
 
 export default function CreateWalletScreen() {
   const router = useRouter();
+  const { createWallet } = useWalletState();
+  const [creating, setCreating] = useState(false);
+
+  const handleCreate = async () => {
+    if (creating) return;
+    setCreating(true);
+    try {
+      await createWallet();
+      router.push('/onboarding/recovery-phrase');
+    } catch (err) {
+      console.error('Failed to create wallet:', err);
+    } finally {
+      setCreating(false);
+    }
+  };
 
   return (
     <Screen scroll contentContainerStyle={styles.content}>
@@ -29,66 +45,23 @@ export default function CreateWalletScreen() {
         }
       />
 
-      {/* Hero section */}
       <View style={styles.heroSection}>
         <View style={styles.heroIconContainer}>
           <Icon name={icons.shield} size={28} color={colors.primaryTint} />
         </View>
         <HeadlineText weight="600" style={styles.heroTitle}>
-          Create Your Wallet
+          Set up your wallet
         </HeadlineText>
         <BodyText style={styles.heroSubtitle}>
-          A 12-word recovery phrase will be generated to keep your crypto assets
-          safe and completely in your control.
+          Create a wallet and back up your recovery phrase.
         </BodyText>
       </View>
 
-      {/* Guidance Cards */}
-      <View style={styles.guidanceList}>
-        <Card variant="low" style={styles.guideCard}>
-          <View style={[styles.guideIconWrap, { backgroundColor: colors.successMuted }]}>
-            <Icon name={icons.lock} size={20} color={colors.success} />
-          </View>
-          <View style={styles.guideTextWrap}>
-            <BodyText weight="600" style={styles.guideTitle}>
-              True Self-Custody
-            </BodyText>
-            <BodyText style={styles.guideDescription}>
-              You hold your private keys. Only you can access or authorize
-              transactions with your funds.
-            </BodyText>
-          </View>
-        </Card>
-
-        <Card variant="low" style={styles.guideCard}>
-          <View style={[styles.guideIconWrap, { backgroundColor: 'rgba(0, 198, 255, 0.12)' }]}>
-            <Icon name={icons.visibilityOff} size={20} color={colors.cyan} />
-          </View>
-          <View style={styles.guideTextWrap}>
-            <BodyText weight="600" style={styles.guideTitle}>
-              Anonymous & Private
-            </BodyText>
-            <BodyText style={styles.guideDescription}>
-              No email, phone number, or personal identity required. Truly
-              permissionless financial access.
-            </BodyText>
-          </View>
-        </Card>
-
-        <Card variant="low" style={styles.guideCard}>
-          <View style={[styles.guideIconWrap, { backgroundColor: 'rgba(35, 74, 213, 0.15)' }]}>
-            <Icon name={icons.verified} size={20} color={colors.brand} />
-          </View>
-          <View style={styles.guideTextWrap}>
-            <BodyText weight="600" style={styles.guideTitle}>
-              Your Sole Responsibility
-            </BodyText>
-            <BodyText style={styles.guideDescription}>
-              If you lose your recovery phrase, BSTC cannot recover your funds.
-              Write it down and keep it safe.
-            </BodyText>
-          </View>
-        </Card>
+      <View style={styles.notice}>
+        <Icon name={icons.lock} size={18} color={colors.success} />
+        <BodyText style={styles.noticeText}>
+          Your recovery phrase is the only way to restore access.
+        </BodyText>
       </View>
 
       {/* Footer Actions */}
@@ -96,8 +69,10 @@ export default function CreateWalletScreen() {
         <Button
           label="Create New Wallet"
           variant="primary"
+          loading={creating}
+          disabled={creating}
           iconRight={<Icon name={icons.arrowForward} size={18} color={colors.textOnPrimary} />}
-          onPress={() => router.push('/onboarding/recovery-phrase')}
+          onPress={handleCreate}
           style={styles.primaryBtn}
         />
         <Button
@@ -114,7 +89,7 @@ export default function CreateWalletScreen() {
 const styles = StyleSheet.create({
   content: {
     paddingBottom: spacing.xxl,
-    gap: spacing.lg,
+    gap: spacing.md,
   },
   stepBadge: {
     paddingHorizontal: 10,
@@ -132,7 +107,7 @@ const styles = StyleSheet.create({
   heroSection: {
     alignItems: 'center',
     textAlign: 'center',
-    paddingVertical: spacing.md,
+    paddingVertical: spacing.xl,
     gap: spacing.sm,
   },
   heroIconContainer: {
@@ -156,35 +131,21 @@ const styles = StyleSheet.create({
     ...typography.bodyCompact,
     color: colors.outline,
     textAlign: 'center',
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.lg,
     lineHeight: 20,
   },
-  guidanceList: {
-    gap: spacing.md,
-  },
-  guideCard: {
+  notice: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: spacing.md,
     padding: spacing.md,
-  },
-  guideIconWrap: {
-    width: 38,
-    height: 38,
     borderRadius: radii.lg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 2,
+    backgroundColor: colors.surfaceLow,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
   },
-  guideTextWrap: {
+  noticeText: {
     flex: 1,
-    gap: 4,
-  },
-  guideTitle: {
-    fontSize: 15,
-    color: colors.textPrimary,
-  },
-  guideDescription: {
     ...typography.caption,
     color: colors.outline,
     lineHeight: 18,

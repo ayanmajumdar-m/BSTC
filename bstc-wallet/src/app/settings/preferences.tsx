@@ -73,7 +73,7 @@ export default function PreferencesScreen() {
       </View>
 
       <Card variant="low" padding="none" style={styles.optionsCard}>
-        <Pressable
+        <Pressable accessibilityRole="button"
           onPress={() => setActiveSelector('currency')}
           style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
           <View style={styles.rowLeft}>
@@ -90,7 +90,7 @@ export default function PreferencesScreen() {
 
         <View style={styles.divider} />
 
-        <Pressable
+        <Pressable accessibilityRole="button"
           onPress={() => setActiveSelector('language')}
           style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
           <View style={styles.rowLeft}>
@@ -107,7 +107,7 @@ export default function PreferencesScreen() {
 
         <View style={styles.divider} />
 
-        <Pressable
+        <Pressable accessibilityRole="button"
           onPress={() => setActiveSelector('theme')}
           style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
           <View style={styles.rowLeft}>
@@ -140,7 +140,7 @@ export default function PreferencesScreen() {
                 <HeadlineText style={styles.modalTitle}>
                   Select {activeSelector === 'currency' ? 'Currency' : activeSelector === 'language' ? 'Language' : 'Theme'}
                 </HeadlineText>
-                <Pressable onPress={closeModal} style={styles.closeBtn}>
+                <Pressable accessibilityRole="button" onPress={closeModal} style={styles.closeBtn}>
                   <Icon name={icons.close} size={24} color={colors.outline} />
                 </Pressable>
               </View>
@@ -169,7 +169,7 @@ export default function PreferencesScreen() {
                     activeSelector === 'language' ? language : theme
                   );
                   return (
-                    <Pressable
+                    <Pressable accessibilityRole="button"
                       style={({ pressed }) => [styles.optionRow, pressed && styles.rowPressed]}
                       onPress={() => handleSelect(item)}
                     >

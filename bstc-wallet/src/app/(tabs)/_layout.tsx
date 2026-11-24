@@ -21,7 +21,7 @@ export default function TabLayout() {
         tabBarStyle: [
           styles.tabBar,
           {
-            height: 56 + Math.max(insets.bottom, 10),
+            height: 64 + Math.max(insets.bottom, 6),
             paddingBottom: Math.max(insets.bottom, 6),
           },
         ],
@@ -72,18 +72,19 @@ export default function TabLayout() {
 
 const styles = StyleSheet.create({
   tabBar: {
-    backgroundColor: '#191c1f', // colors.surfaceContainerLow
-    borderTopColor: 'rgba(68, 70, 85, 0.3)', // border-outline-variant/30
+    backgroundColor: colors.surfaceLow,
+    borderTopColor: colors.borderSubtle,
     borderTopWidth: 1,
     paddingTop: 6,
     elevation: 0,
   },
   tabBarLabel: {
     fontSize: 11,
+    lineHeight: 14,
     fontFamily: resolveFontFamily('Manrope', '500'),
     marginTop: 2,
   },
   tabBarItem: {
-    paddingVertical: 2,
+    paddingVertical: 0,
   },
 });

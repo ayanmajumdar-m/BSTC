@@ -21,56 +21,54 @@ type ManagedToken = {
   network: string;
   color: string;
   enabled: boolean;
+  supported: boolean;
 };
 
 const INITIAL_TOKENS: ManagedToken[] = [
   {
-    id: 'bstc',
-    name: 'BSTC Native',
-    symbol: 'BSTC',
-    network: 'BSTC Mainnet',
-    color: colors.brand,
+    id: 'eth',
+    name: 'Ethereum',
+    symbol: 'ETH',
+    network: 'Ethereum Mainnet / Sepolia',
+    color: colors.ethereum,
     enabled: true,
+    supported: true,
+  },
+  {
+    id: 'usdc',
+    name: 'USD Coin',
+    symbol: 'USDC',
+    network: 'Ethereum Sepolia',
+    color: colors.primary,
+    enabled: true,
+    supported: true,
   },
   {
     id: 'btc',
     name: 'Bitcoin',
     symbol: 'BTC',
-    network: 'Bitcoin Mainnet',
+    network: 'Bitcoin (Unsupported in build)',
     color: colors.bitcoin,
-    enabled: true,
-  },
-  {
-    id: 'eth',
-    name: 'Ethereum',
-    symbol: 'ETH',
-    network: 'Ethereum Mainnet',
-    color: colors.ethereum,
-    enabled: true,
-  },
-  {
-    id: 'usdt',
-    name: 'Tether USD',
-    symbol: 'USDT',
-    network: 'Tron / Ethereum',
-    color: colors.usdt,
-    enabled: true,
+    enabled: false,
+    supported: false,
   },
   {
     id: 'sol',
     name: 'Solana',
     symbol: 'SOL',
-    network: 'Solana Mainnet',
+    network: 'Solana (Unsupported in build)',
     color: colors.solana,
-    enabled: true,
+    enabled: false,
+    supported: false,
   },
   {
     id: 'matic',
     name: 'Polygon',
     symbol: 'POL',
-    network: 'Polygon PoS',
+    network: 'Polygon (Unsupported in build)',
     color: colors.polygon,
     enabled: false,
+    supported: false,
   },
 ];
 
@@ -87,7 +85,7 @@ export default function TokenManagementScreen() {
 
   const toggleToken = (id: string) => {
     setTokens((prev) =>
-      prev.map((t) => (t.id === id ? { ...t, enabled: !t.enabled } : t))
+      prev.map((t) => (t.id === id && t.supported ? { ...t, enabled: !t.enabled } : t))
     );
   };
 
@@ -125,11 +123,15 @@ export default function TokenManagementScreen() {
                 </View>
               </View>
 
-              <Toggle
-                value={t.enabled}
-                onValueChange={() => toggleToken(t.id)}
-                accessibilityLabel={`Toggle visibility for ${t.name}`}
-              />
+              {t.supported ? (
+                <Toggle
+                  value={t.enabled}
+                  onValueChange={() => toggleToken(t.id)}
+                  accessibilityLabel={`Toggle visibility for ${t.name}`}
+                />
+              ) : (
+                <Icon name={icons.block} size={18} color={colors.outline} />
+              )}
             </View>
           </View>
         ))}
@@ -137,10 +139,10 @@ export default function TokenManagementScreen() {
 
       <View style={styles.footer}>
         <Button
-          label="Add Custom Token"
+          label="Add Token"
           variant="outline"
           icon={<Icon name={icons.add} size={18} color={colors.textPrimary} />}
-          onPress={() => router.push('/token/select')}
+          onPress={() => router.push('/settings/network-management?mode=manage')}
           style={styles.addBtn}
         />
       </View>

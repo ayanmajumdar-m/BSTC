@@ -110,7 +110,8 @@ const styles = StyleSheet.create({
   ambientGlow: {
     position: 'absolute',
     top: '20%',
-    left: '25%',
+    left: '50%',
+    marginLeft: -130,
     width: 260,
     height: 260,
     borderRadius: 130,

@@ -1,5 +1,5 @@
 import React, { useCallback } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import {
@@ -28,14 +28,26 @@ import { colors, icons, radii, spacing, typography } from '@/theme';
 export default function WalletHomeScreen() {
   const router = useRouter();
   const portfolio = usePortfolio();
-  const { walletName, networkLabel } = useWalletState();
+  const { walletName, refreshBalance, isFetchingBalance } = useWalletState();
 
   const goHistory = useCallback(() => {
     router.navigate('/history');
   }, [router]);
 
   return (
-    <Screen scroll tabBarInset contentContainerStyle={styles.content}>
+    <Screen
+      scroll
+      tabBarInset
+      contentContainerStyle={styles.content}
+      scrollProps={{
+        refreshControl: (
+          <RefreshControl
+            refreshing={isFetchingBalance}
+            onRefresh={refreshBalance}
+            tintColor={colors.primary}
+          />
+        ),
+      }}>
       {/* Header: wallet selector · network · QR */}
       <View style={styles.header}>
         <WalletSelector
@@ -44,12 +56,12 @@ export default function WalletHomeScreen() {
         />
         <View style={styles.headerRight}>
           <NetworkFilter
-            label={networkLabel || portfolio.networkLabel}
+            label={portfolio.networkLabel}
             onPress={() => router.push('/settings/network-management')}
           />
           <IconButton
             accessibilityLabel="Scan QR code"
-            size={44}
+            size={38}
             shape="circle"
             onPress={() => router.push('/qr')}
             icon={
@@ -66,27 +78,36 @@ export default function WalletHomeScreen() {
         onToggleVisibility={portfolio.toggleBalanceVisibility}
       />
 
+      {portfolio.balanceError ? (
+        <View style={styles.errorBanner}>
+          <Icon name={icons.warning} size={16} color={colors.warning} />
+          <BodyText style={styles.errorBannerText}>{portfolio.balanceError}</BodyText>
+        </View>
+      ) : null}
+
       {/* Quick actions */}
       <View style={styles.actions}>
         <QuickAction
           label="Send"
           icon={icons.send}
-          onPress={() => router.push('/send')}
+          onPress={() => router.push({ pathname: '/token/select', params: { target: 'send' } })}
         />
         <QuickAction
           label="Receive"
           icon={icons.receive}
-          onPress={() => router.push('/receive')}
+          onPress={() => router.push({ pathname: '/token/select', params: { target: 'receive' } })}
         />
         <QuickAction
           label="Buy"
           icon={icons.buy}
           iconSize={22}
+          disabled
           onPress={() => router.push('/buy')}
         />
         <QuickAction
           label="Swap"
           icon={icons.swap}
+          disabled
           onPress={() => router.push('/swap')}
         />
       </View>
@@ -107,13 +128,23 @@ export default function WalletHomeScreen() {
 
         {portfolio.assetTab === 'tokens' ? (
           <View style={styles.tokenList}>
-            {portfolio.tokens.map((token) => (
-              <TokenRow
-                key={token.id}
-                token={token}
-                onPress={() => router.push(`/token/${token.id}`)}
-              />
-            ))}
+            {portfolio.tokens.length > 0 ? (
+              portfolio.tokens.map((token) => (
+                <TokenRow
+                  key={token.id}
+                  token={token}
+                  onPress={() => router.push(`/token/${token.id}`)}
+                />
+              ))
+            ) : (
+              <View style={styles.emptyTab}>
+                <BodyText style={styles.emptyText}>
+                  {portfolio.walletName === 'No Wallet'
+                    ? 'No wallet active'
+                    : 'No tokens found on this network'}
+                </BodyText>
+              </View>
+            )}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Manage Tokens"
@@ -161,9 +192,27 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   headerRight: {
+    flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: 'rgba(240, 185, 11, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(240, 185, 11, 0.3)',
+    borderRadius: radii.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    marginHorizontal: spacing.xs,
+  },
+  errorBannerText: {
+    ...typography.bodySecondary,
+    color: colors.warning,
+    flex: 1,
   },
   actions: {
     flexDirection: 'row',

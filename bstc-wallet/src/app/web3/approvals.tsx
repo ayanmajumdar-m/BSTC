@@ -13,14 +13,12 @@ import {
   Screen,
   ScreenHeader,
 } from '@/components/ui';
-import { getMockTokenApprovals, TokenApproval } from '@/services/mockWallet';
+import { TokenApproval } from '@/services/mockWallet';
 import { colors, icons, radii, spacing, typography } from '@/theme';
 
 export default function TokenApprovalsScreen() {
   const router = useRouter();
-  const [approvals, setApprovals] = useState<TokenApproval[]>(() =>
-    getMockTokenApprovals()
-  );
+  const [approvals, setApprovals] = useState<TokenApproval[]>([]);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'unlimited' | 'limited'>('all');
   const [revokedIds, setRevokedIds] = useState<Set<string>>(new Set());
@@ -135,7 +133,7 @@ export default function TokenApprovalsScreen() {
         </View>
 
         <View style={styles.filterChipsRow}>
-          <Pressable
+          <Pressable accessibilityRole="button"
             onPress={() => setFilter('all')}
             style={[
               styles.filterChip,
@@ -154,7 +152,7 @@ export default function TokenApprovalsScreen() {
             </MonoText>
           </Pressable>
 
-          <Pressable
+          <Pressable accessibilityRole="button"
             onPress={() => setFilter('unlimited')}
             style={[
               styles.filterChip,
@@ -173,7 +171,7 @@ export default function TokenApprovalsScreen() {
             </MonoText>
           </Pressable>
 
-          <Pressable
+          <Pressable accessibilityRole="button"
             onPress={() => setFilter('limited')}
             style={[
               styles.filterChip,

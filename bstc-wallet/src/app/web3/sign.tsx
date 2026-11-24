@@ -1,3 +1,4 @@
+import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -15,17 +16,22 @@ import {
   ScreenHeader,
 } from '@/components/ui';
 import { getMessageSigningRequest } from '@/services/mockWallet';
+import { useWalletState } from '@/state/wallet-state';
 import { colors, icons, radii, spacing, typography } from '@/theme';
 
 export default function MessageSigningScreen() {
   const router = useRouter();
+  const { address, networkLabel } = useWalletState();
   const req = getMessageSigningRequest();
+  const displayAddress = address || req.accountAddress;
+  const displayNetwork = networkLabel || req.networkName;
 
   const [isRawExpanded, setIsRawExpanded] = useState(false);
   const [signed, setSigned] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const handleCopy = () => {
+    Clipboard.setStringAsync(displayAddress);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -106,7 +112,7 @@ export default function MessageSigningScreen() {
               {req.accountName}
             </BodyText>
             <MonoText style={styles.accountAddress}>
-              {`${req.accountAddress.slice(0, 6)}...${req.accountAddress.slice(-4)}`}
+              {displayAddress ? `${displayAddress.slice(0, 6)}...${displayAddress.slice(-4)}` : '0x...'}
             </MonoText>
             <IconButton
               accessibilityLabel="Copy address"
@@ -133,7 +139,7 @@ export default function MessageSigningScreen() {
           <View style={styles.networkValueWrap}>
             <View style={styles.greenPulseDot} />
             <BodyText weight="500" style={styles.networkName}>
-              {req.networkName}
+              {displayNetwork}
             </BodyText>
             <View style={styles.standardPill}>
               <MonoText style={styles.standardText}>{req.standard}</MonoText>

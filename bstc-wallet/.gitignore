@@ -155,6 +155,7 @@ seed-phrase*
 seed_phrase*
 mnemonic*
 recovery-phrase*
+!src/app/onboarding/recovery-phrase.tsx
 recovery_phrase*
 
 # Wallet backups

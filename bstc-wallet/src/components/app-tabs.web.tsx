@@ -38,7 +38,7 @@ function WebTabButton({
   [key: string]: unknown;
 }) {
   return (
-    <Pressable {...props} style={styles.tab}>
+    <Pressable accessibilityRole="button" {...props} style={styles.tab}>
       <Text
         style={[
           styles.label,

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import {
@@ -13,8 +13,7 @@ import {
   SettingRow,
   SettingSection,
 } from '@/components/ui';
-import { useSettingsProfile } from '@/hooks/usePortfolio';
-import { useWalletState } from '@/state/wallet-state';
+import { confirmSignOut, useWalletState } from '@/state/wallet-state';
 import { colors, icons, radii, spacing, typography } from '@/theme';
 
 /**
@@ -23,35 +22,65 @@ import { colors, icons, radii, spacing, typography } from '@/theme';
  */
 export default function SettingsScreen() {
   const router = useRouter();
-  const profile = useSettingsProfile();
-  const { signOut } = useWalletState();
+  const { walletName, address, networkLabel, signOut } = useWalletState();
 
-  const handleSignOut = () => {
-    signOut();
-    if (router.canDismiss()) { router.dismissAll(); } router.replace('/welcome');
+  const displayAddress = address
+    ? `${address.slice(0, 6)}...${address.slice(-4)}`
+    : 'No active wallet';
+  const initials = walletName
+    ? walletName
+        .split(' ')
+        .map((p) => p[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase()
+    : 'BW';
+
+  const handleSignOut = () =>
+    confirmSignOut(() => {
+      signOut();
+      if (router.canDismiss()) { router.dismissAll(); } router.replace('/welcome');
+    });
+
+  const showHelp = () => {
+    const msg = 'Visit support.bstc.io or email support@bstc.io for institutional assistance.';
+    if (Platform.OS === 'web') {
+      window.alert(msg);
+    } else {
+      Alert.alert('Help & Support', msg);
+    }
+  };
+
+  const showTerms = () => {
+    const msg = 'BSTC Wallet is non-custodial. You maintain exclusive sovereignty of your cryptographic private keys.';
+    if (Platform.OS === 'web') {
+      window.alert(msg);
+    } else {
+      Alert.alert('Terms & Privacy', msg);
+    }
   };
 
   return (
     <Screen scroll tabBarInset contentContainerStyle={styles.content}>
-      <ScreenHeader title="Settings" />
+      <ScreenHeader title="Settings" large />
 
       {/* User Profile Card */}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Profile: ${profile.name}`}
+        accessibilityLabel={`Wallet: ${walletName}`}
         onPress={() => router.push('/settings/account')}
         style={({ pressed }) => [
           styles.profileCard,
           pressed && styles.profilePressed,
         ]}>
         <View style={styles.profileLeft}>
-          <Avatar initials={profile.initials} size={48} />
+          <Avatar initials={initials} size={48} />
           <View style={styles.profileMeta}>
             <HeadlineText weight="600" style={styles.profileName}>
-              {profile.name}
+              {walletName}
             </HeadlineText>
             <BodyText style={styles.profileEmail}>
-              {profile.email}
+              {displayAddress} • {networkLabel}
             </BodyText>
           </View>
         </View>
@@ -100,12 +129,12 @@ export default function SettingsScreen() {
         <SettingRow
           label="Help & Support"
           icon={icons.help}
-          onPress={() => {}}
+          onPress={showHelp}
         />
         <SettingRow
           label="Terms & Privacy"
           icon={icons.terms}
-          onPress={() => {}}
+          onPress={showTerms}
         />
       </SettingSection>
 

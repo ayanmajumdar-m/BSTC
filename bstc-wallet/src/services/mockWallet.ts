@@ -1,5 +1,6 @@
 import type { TokenRowData } from '@/components/ui/TokenRow';
 import type { TransactionRowData } from '@/components/ui/TransactionRow';
+import { SEPOLIA_USDC_ADDRESS } from '@/config/tokens';
 import { colors } from '@/theme';
 
 export type PortfolioSnapshot = {
@@ -168,50 +169,29 @@ export function getTokenDetail(id?: string): TokenDetailData {
     };
   }
 
-  // default / eth
+  if (token.id === 'usdc' || token.id === 'sepolia-usdc') {
+    return {
+      ...token,
+      balanceRaw: token.balanceAmount.replace(/[^0-9.]/g, ''),
+      marketCap: '$35.20B',
+      high24h: '$1.00',
+      low24h: '$1.00',
+      protocol: 'ERC-20 Token',
+      contractAddress: SEPOLIA_USDC_ADDRESS,
+      recentTransactions: [],
+    };
+  }
+
+  // default / eth (also used for other tokens, native on Ethereum)
   return {
     ...token,
-    balanceRaw: '1.850',
+    balanceRaw: token.balanceAmount.replace(/[^0-9.]/g, ''),
     marketCap: '$415.20B',
     high24h: '$3,492.10',
     low24h: '$3,308.50',
     protocol: 'Ethereum POS',
-    contractAddress: '0x71C2a8d10b7849204b77f48107764fbc3b413a9',
-    recentTransactions: [
-      {
-        id: 'tx-1',
-        kind: 'received',
-        title: 'Received',
-        subtitle: 'From: 0x89a...4b1 • Today, 14:23',
-        primaryAmount: '+0.45 ETH',
-        secondaryAmount: '+$1,552.59',
-        statusLabel: 'Completed',
-        statusTone: 'success',
-        amountPositive: true,
-      },
-      {
-        id: 'tx-2',
-        kind: 'sent',
-        title: 'Sent',
-        subtitle: 'To: 0x3f2...99c • Yesterday',
-        primaryAmount: '-0.12 ETH',
-        secondaryAmount: '-$414.02',
-        statusLabel: 'Completed',
-        statusTone: 'neutral',
-        amountPositive: false,
-      },
-      {
-        id: 'tx-3',
-        kind: 'swap',
-        title: 'Swapped',
-        subtitle: 'To: USDT • May 18, 09:12',
-        primaryAmount: '-0.50 ETH',
-        secondaryAmount: '≈ $1,725.10',
-        statusLabel: 'Completed',
-        statusTone: 'neutral',
-        amountPositive: false,
-      },
-    ],
+    contractAddress: 'Native Network',
+    recentTransactions: [],
   };
 }
 
@@ -354,44 +334,40 @@ export type SwapQuote = {
 
 export function getSwapQuote(
   payAmount = '0.85',
-  slippage = '0.5%'
+  slippage = '0.5%',
+  paySymbol: 'ETH' | 'USDT' = 'ETH'
 ): SwapQuote {
-  const payVal = parseFloat(payAmount) || 0.85;
-  const rate = 3444.88;
-  const receiveVal = (payVal * rate).toFixed(2);
-  const minVal = (payVal * rate * 0.995).toFixed(2);
-  const fiatVal = (payVal * 3450.0).toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+  const payVal = parseFloat(payAmount) || 0;
+  const rate = 3444.88; // USDT per ETH
+  const slip = parseFloat(slippage) || 0;
+  const payIsEth = paySymbol === 'ETH';
+  const receiveVal = payIsEth ? payVal * rate : payVal / rate;
+  const minVal = receiveVal * (1 - slip / 100);
+  const usd = (n: number) =>
+    n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmtReceive = (n: number) =>
+    payIsEth ? usd(n) : n.toLocaleString('en-US', { maximumFractionDigits: 6 });
+  const payFiatVal = payIsEth ? payVal * 3450.0 : payVal;
+  const receiveFiatVal = payIsEth ? receiveVal : receiveVal * 3450.0;
 
   return {
-    payToken: 'Ethereum',
-    paySymbol: 'ETH',
+    payToken: payIsEth ? 'Ethereum' : 'Tether USD',
+    paySymbol,
     payAmount: payAmount,
-    payBalance: '1.45 ETH',
-    payFiat: `≈ $${fiatVal} USD`,
-    receiveToken: 'Tether USD',
-    receiveSymbol: 'USDT',
-    receiveAmount: Number(receiveVal).toLocaleString('en-US', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }),
-    receiveBalance: '4,120.50 USDT',
-    receiveFiat: `≈ $${Number(receiveVal).toLocaleString('en-US', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })} USD`,
-    exchangeRate: '1 ETH ≈ 3,444.88 USDT',
+    payBalance: payIsEth ? '1.850 ETH' : '1,500.00 USDT',
+    payFiat: `≈ $${usd(payFiatVal)} USD`,
+    receiveToken: payIsEth ? 'Tether USD' : 'Ethereum',
+    receiveSymbol: payIsEth ? 'USDT' : 'ETH',
+    receiveAmount: payVal > 0 ? fmtReceive(receiveVal) : '',
+    receiveBalance: payIsEth ? '1,500.00 USDT' : '1.850 ETH',
+    receiveFiat: `≈ $${usd(receiveFiatVal)} USD`,
+    exchangeRate: payIsEth ? '1 ETH ≈ 3,444.88 USDT' : '1 USDT ≈ 0.00029 ETH',
     priceImpact: '< 0.15%',
     networkGas: '~$3.20',
     gasCrypto: '0.0009 ETH',
     protocolFee: '$0.00 (Promo Free)',
     slippage: `${slippage} (Dynamic)`,
-    minReceived: `${Number(minVal).toLocaleString('en-US', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })} USDT`,
+    minReceived: `${fmtReceive(minVal)} ${payIsEth ? 'USDT' : 'ETH'}`,
     routing: 'BSTC DEX Aggregator • Best Rate',
   };
 }
@@ -462,7 +438,7 @@ export type BuyQuote = {
 };
 
 export function getBuyQuote(fiatAmount = '500'): BuyQuote {
-  const fiat = parseFloat(fiatAmount) || 500;
+  const fiat = parseFloat(fiatAmount) || 0;
   const rate = 3214.5;
   const cryptoAmt = (fiat / rate).toFixed(4);
 

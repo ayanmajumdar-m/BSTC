@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import * as Clipboard from 'expo-clipboard';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
@@ -12,31 +13,36 @@ import {
   Screen,
   ScreenHeader,
 } from '@/components/ui';
+import { useWalletState } from '@/state/wallet-state';
 import { colors, icons, radii, spacing, typography } from '@/theme';
-
-const MOCK_WORDS = [
-  'glance',
-  'matrix',
-  'velvet',
-  'rocket',
-  'canyon',
-  'harbor',
-  'timber',
-  'whisper',
-  'fossil',
-  'shield',
-  'quantum',
-  'beacon',
-];
 
 export default function RecoveryPhraseScreen() {
   const router = useRouter();
+  const { getRecoveryPhrase } = useWalletState();
+  const [words, setWords] = useState<string[]>([]);
   const [copied, setCopied] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
 
+  useEffect(() => {
+    let active = true;
+    getRecoveryPhrase()
+      .then((phraseWords) => {
+        if (active) setWords(phraseWords);
+      })
+      .catch((err) => {
+        console.error('Failed to load recovery phrase:', err);
+      });
+    return () => {
+      active = false;
+    };
+  }, [getRecoveryPhrase]);
+
   const handleCopy = () => {
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    if (words.length > 0) {
+      Clipboard.setStringAsync(words.join(' '));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
   };
 
   return (
@@ -55,18 +61,17 @@ export default function RecoveryPhraseScreen() {
 
       <View style={styles.headerTextWrap}>
         <HeadlineText weight="600" style={styles.title}>
-          Write Down Your Phrase
+          Recovery phrase
         </HeadlineText>
         <BodyText style={styles.subtitle}>
-          Write down or store these 12 words in a safe offline location. Do not
-          screenshot or share.
+          Write these 12 words down and keep them private.
         </BodyText>
       </View>
 
       {/* 12-Word Grid */}
       <Card variant="low" style={styles.gridCard}>
         <View style={styles.grid}>
-          {MOCK_WORDS.map((word, index) => (
+          {words.map((word, index) => (
             <View key={index} style={styles.wordPill}>
               <MonoText style={styles.wordIndex}>
                 {String(index + 1).padStart(2, '0')}
@@ -78,9 +83,8 @@ export default function RecoveryPhraseScreen() {
           ))}
         </View>
 
-        {/* Utilities Bar */}
         <View style={styles.utilRow}>
-          <Pressable
+          <Pressable accessibilityRole="button"
             onPress={handleCopy}
             style={({ pressed }) => [styles.copyBtn, pressed && styles.btnPressed]}>
             <Icon
@@ -89,24 +93,15 @@ export default function RecoveryPhraseScreen() {
               color={copied ? colors.success : colors.primaryTint}
             />
             <BodyText weight="600" style={[styles.copyBtnText, copied && { color: colors.success }]}>
-              {copied ? 'Copied to Clipboard' : 'Copy phrase'}
+              {copied ? 'Copied' : 'Copy phrase'}
             </BodyText>
           </Pressable>
 
           <View style={styles.securityIndicator}>
             <Icon name={icons.lock} size={14} color={colors.outline} />
-            <BodyText style={styles.securityText}>Offline & encrypted</BodyText>
+            <BodyText style={styles.securityText}>Keep private</BodyText>
           </View>
         </View>
-      </Card>
-
-      {/* Warning Callout */}
-      <Card variant="low" style={styles.warningCard}>
-        <Icon name={icons.info} size={20} color={colors.warning} />
-        <BodyText style={styles.warningText}>
-          Never take screenshots or save digitally. Back up offline only. Anyone
-          with this phrase has full access to your funds.
-        </BodyText>
       </Card>
 
       {/* Confirmation Checkbox */}
@@ -121,7 +116,7 @@ export default function RecoveryPhraseScreen() {
           ) : null}
         </View>
         <BodyText style={styles.checkboxLabel}>
-          I have written down my recovery phrase in a safe place
+          I saved my recovery phrase
         </BodyText>
       </Pressable>
 
@@ -233,20 +228,6 @@ const styles = StyleSheet.create({
   securityText: {
     ...typography.caption,
     color: colors.outline,
-  },
-  warningCard: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.md,
-    padding: spacing.md,
-    backgroundColor: colors.warningMuted,
-    borderColor: 'rgba(243, 186, 47, 0.25)',
-  },
-  warningText: {
-    ...typography.caption,
-    color: colors.warning,
-    flex: 1,
-    lineHeight: 18,
   },
   checkboxRow: {
     flexDirection: 'row',

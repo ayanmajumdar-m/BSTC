@@ -1,7 +1,7 @@
+import * as Clipboard from 'expo-clipboard';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Pressable,
-  ScrollView,
   StyleSheet,
   TextInput,
   View,
@@ -10,8 +10,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import {
   BodyText,
-  Button,
   Card,
+  EmptyState,
   HeadlineText,
   Icon,
   IconButton,
@@ -22,9 +22,10 @@ import {
 } from '@/components/ui';
 import {
   getPortfolioSnapshot,
-  getRecentContacts,
   getTokenDetail,
 } from '@/services/mockWallet';
+import { SEPOLIA_USDC_ADDRESS } from '@/config/tokens';
+import { useWalletState } from '@/state/wallet-state';
 import { colors, icons, radii, spacing, typography } from '@/theme';
 
 export default function SendScreen() {
@@ -35,10 +36,81 @@ export default function SendScreen() {
   }>();
 
   const token = getTokenDetail(params.tokenId);
-  const contacts = getRecentContacts();
+  const {
+    hasWallet,
+    isLocked,
+    formattedBalance,
+    activeChain,
+    tokenBalances,
+    sendEth,
+    sendErc20,
+    isSending,
+    sendError,
+    unlockWallet,
+  } = useWalletState();
+  const isUsdc =
+    params.tokenId === 'sepolia-usdc' ||
+    params.tokenId === 'usdc' ||
+    token.id === 'usdc';
+  const isEth =
+    !isUsdc &&
+    (params.tokenId === 'sepolia-eth' ||
+      params.tokenId === 'eth' ||
+      token.id === 'eth');
+  const isConnectedEth = isEth && hasWallet && !isLocked;
+  const isConnectedSepoliaUsdc =
+    isUsdc && activeChain === 'sepolia' && hasWallet && !isLocked;
+
+  const usdcInfo = tokenBalances['usdc-sepolia'];
+  const liveUsdcFormatted = usdcInfo ? usdcInfo.formatted : '0.00';
+
+  const displaySymbol =
+    isConnectedEth && activeChain === 'sepolia'
+      ? 'SepoliaETH'
+      : isConnectedSepoliaUsdc
+      ? 'USDC'
+      : token.symbol;
+
+  const tokenName = isConnectedSepoliaUsdc
+    ? 'USD Coin'
+    : isConnectedEth && activeChain === 'sepolia'
+    ? 'Sepolia Ether'
+    : token.name;
+  const tokenGlyph = isConnectedSepoliaUsdc
+    ? '$'
+    : isConnectedEth
+    ? 'Ξ'
+    : token.iconGlyph;
+  const tokenColor = isConnectedSepoliaUsdc ? '#2775CA' : token.iconColor;
+
+  const balance = isConnectedEth
+    ? parseFloat(formattedBalance) || 0
+    : isConnectedSepoliaUsdc
+    ? parseFloat(liveUsdcFormatted) || 0
+    : 0;
+
+  const displayBalanceAmount = isConnectedEth
+    ? `${formattedBalance} ${displaySymbol}`
+    : isConnectedSepoliaUsdc
+    ? `${liveUsdcFormatted} USDC`
+    : `0.00 ${token.symbol}`;
+
+  const displayBalanceUsd = isConnectedEth
+    ? activeChain === 'sepolia'
+      ? '$0.00'
+      : ((parseFloat(formattedBalance) || 0) * 3450.2).toLocaleString('en-US', {
+          style: 'currency',
+          currency: 'USD',
+        })
+    : isConnectedSepoliaUsdc
+    ? (parseFloat(liveUsdcFormatted) || 0).toLocaleString('en-US', {
+        style: 'currency',
+        currency: 'USD',
+      })
+    : token.balanceUsd;
 
   const [recipient, setRecipient] = useState(params.recipient ?? '');
-  const [amount, setAmount] = useState('0.75');
+  const [amount, setAmount] = useState('');
   const [isUsdMode, setIsUsdMode] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [sentSuccess, setSentSuccess] = useState(false);
@@ -49,28 +121,47 @@ export default function SendScreen() {
     }
   }, [params.recipient]);
 
-  // Quick paste simulation
-  const handlePaste = () => {
-    setRecipient('0x71C2a8d10b7849204b77f48107764fbc3b413a9');
+  const handlePaste = async () => {
+    const text = (await Clipboard.getStringAsync()).trim();
+    if (text) {
+      setRecipient(text);
+      setErrorMsg(null);
+    }
+  };
+
+  const rate = parseFloat(token.priceLabel.replace(/[^0-9.]/g, '')) || 0;
+  const decimals = isUsdMode ? 2 : 6;
+  // Amount in token units, whichever unit the user is typing in.
+  const cryptoAmount = isUsdMode
+    ? rate > 0 ? (parseFloat(amount) || 0) / rate : 0
+    : parseFloat(amount) || 0;
+
+  const formatAmount = (value: number, places: number) =>
+    value > 0 ? String(parseFloat(value.toFixed(places))) : '';
+
+  const handleMax = () => {
+    setAmount(formatAmount(isUsdMode ? balance * rate : balance, decimals));
     setErrorMsg(null);
   };
 
-  // Percentage shortcuts
-  const handlePercent = (pct: number) => {
-    const total = parseFloat(token.balanceRaw) || 2.45;
-    const computed = (total * (pct / 100)).toFixed(4);
-    setAmount(computed);
-    setErrorMsg(null);
-  };
-
-  // Switch between USD and Crypto
+  // Switch between USD and Crypto, keeping the same value
   const toggleUnit = () => {
+    setAmount(formatAmount(isUsdMode ? cryptoAmount : cryptoAmount * rate, isUsdMode ? 6 : 2));
     setIsUsdMode((prev) => !prev);
+  };
+
+  const handleAmountChange = (text: string) => {
+    const clean = text
+      .replace(',', '.')
+      .replace(/[^0-9.]/g, '')
+      .replace(/(\..*)\./g, '$1');
+    const [whole, frac] = clean.split('.');
+    setAmount(frac !== undefined ? `${whole}.${frac.slice(0, decimals)}` : whole);
+    if (errorMsg) setErrorMsg(null);
   };
 
   const fiatEquivalent = useMemo(() => {
     const amt = parseFloat(amount) || 0;
-    const rate = parseFloat(token.priceLabel.replace(/[^0-9.]/g, '')) || 3450.2;
     if (isUsdMode) {
       const cryptoAmt = rate > 0 ? (amt / rate).toFixed(4) : '0';
       return `≈ ${cryptoAmt} ${token.symbol}`;
@@ -80,24 +171,92 @@ export default function SendScreen() {
       maximumFractionDigits: 2,
     });
     return `≈ $${usd} USD`;
-  }, [amount, isUsdMode, token]);
+  }, [amount, isUsdMode, rate, token.symbol]);
 
-  const handleContinue = () => {
+  const handleContinue = async () => {
+    if (sentSuccess || isSending) return;
     if (!recipient.trim()) {
       setErrorMsg('Please enter a recipient address');
       return;
     }
-    if (!amount || parseFloat(amount) <= 0) {
+    if (cryptoAmount <= 0) {
       setErrorMsg('Please enter a valid amount');
       return;
     }
+    if (cryptoAmount > balance) {
+      setErrorMsg(`Insufficient ${token.symbol} balance`);
+      return;
+    }
     setErrorMsg(null);
-    setSentSuccess(true);
-    setTimeout(() => {
-      setSentSuccess(false);
-      router.replace('/history');
-    }, 1800);
+
+    if (isConnectedEth) {
+      try {
+        await sendEth(recipient.trim(), String(cryptoAmount));
+        setSentSuccess(true);
+        setTimeout(() => {
+          setSentSuccess(false);
+          router.replace('/history');
+        }, 1800);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setErrorMsg(msg);
+      }
+    } else if (isConnectedSepoliaUsdc) {
+      try {
+        await sendErc20(
+          SEPOLIA_USDC_ADDRESS,
+          recipient.trim(),
+          amount.trim() || String(cryptoAmount)
+        );
+        setSentSuccess(true);
+        setTimeout(() => {
+          setSentSuccess(false);
+          router.replace('/history');
+        }, 1800);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setErrorMsg(msg);
+      }
+    } else {
+      setErrorMsg(
+        `Transfers for ${token.name} are not supported on ${activeChain === 'sepolia' ? 'Sepolia' : 'Ethereum Mainnet'}.`
+      );
+    }
   };
+
+  if (!hasWallet || isLocked) {
+    return (
+      <Screen scroll contentContainerStyle={styles.content}>
+        <ScreenHeader title="Send" onBack={() => router.back()} />
+        <EmptyState
+          icon={icons.wallet}
+          title={isLocked ? 'Wallet Locked' : 'No Active Wallet'}
+          message={
+            isLocked
+              ? 'Please unlock your wallet to sign and broadcast transactions.'
+              : 'Create or import a wallet to send assets.'
+          }
+        />
+        {isLocked ? (
+          <PrimaryButton
+            label="Unlock Wallet"
+            onPress={async () => {
+              try {
+                await unlockWallet();
+              } catch (e) {
+                console.error('Failed to unlock wallet:', e);
+              }
+            }}
+          />
+        ) : (
+          <PrimaryButton
+            label="Create or Import Wallet"
+            onPress={() => router.push('/welcome')}
+          />
+        )}
+      </Screen>
+    );
+  }
 
   return (
     <Screen scroll keyboardAvoiding contentContainerStyle={styles.content}>
@@ -109,7 +268,7 @@ export default function SendScreen() {
           <View style={styles.networkBadge}>
             <View style={styles.greenDot} />
             <BodyText weight="500" style={styles.networkLabel}>
-              {token.name}
+              {activeChain === 'sepolia' ? 'Sepolia' : 'Mainnet'}
             </BodyText>
           </View>
         }
@@ -121,8 +280,8 @@ export default function SendScreen() {
           <View style={styles.tokenCircle}>
             <HeadlineText
               weight="700"
-              style={[styles.tokenGlyph, { color: token.iconColor }]}>
-              {token.iconGlyph}
+              style={[styles.tokenGlyph, { color: tokenColor }]}>
+              {tokenGlyph}
             </HeadlineText>
             <View style={styles.tokenDotWrap}>
               <View style={styles.greenDotSm} />
@@ -131,17 +290,17 @@ export default function SendScreen() {
           <View style={styles.assetMeta}>
             <View style={styles.assetTitleRow}>
               <HeadlineText weight="700" style={styles.assetSymbol}>
-                {token.symbol}
+                {displaySymbol}
               </HeadlineText>
-              <BodyText style={styles.assetName}>{token.name}</BodyText>
+              <BodyText style={styles.assetName}>{tokenName}</BodyText>
             </View>
             <MonoText style={styles.assetAvail}>
               Avail:{' '}
               <MonoText weight="500" style={styles.assetAvailHighlight}>
-                {token.balanceAmount}
+                {displayBalanceAmount}
               </MonoText>{' '}
               <MonoText style={styles.assetAvailUsd}>
-                ({token.balanceUsd})
+                ({displayBalanceUsd})
               </MonoText>
             </MonoText>
           </View>
@@ -179,7 +338,7 @@ export default function SendScreen() {
         <View
           style={[
             styles.inputWrap,
-            errorMsg && !recipient ? styles.inputWrapError : null,
+            errorMsg && !recipient.trim() ? styles.inputWrapError : null,
           ]}>
           <TextInput
             value={recipient}
@@ -228,32 +387,6 @@ export default function SendScreen() {
           </View>
         </View>
 
-        {/* Quick Contact Chips */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.contactsRow}>
-          {contacts.map((contact) => (
-            <Pressable
-              key={contact.id}
-              onPress={() => {
-                setRecipient(contact.address);
-                setErrorMsg(null);
-              }}
-              style={({ pressed }) => [
-                styles.contactChip,
-                recipient === contact.address && styles.contactChipActive,
-                pressed && styles.contactChipPressed,
-              ]}>
-              <BodyText weight="500" style={styles.contactName}>
-                {contact.name}
-              </BodyText>
-              <MonoText style={styles.contactAddress}>
-                {contact.ens ?? `${contact.address.slice(0, 6)}...`}
-              </MonoText>
-            </Pressable>
-          ))}
-        </ScrollView>
       </View>
 
       {/* 3. Amount Input Section */}
@@ -266,7 +399,7 @@ export default function SendScreen() {
           style={styles.unitPill}>
           <Icon name={icons.swapVert} size={14} color={colors.outline} />
           <BodyText style={styles.unitText}>
-            {isUsdMode ? 'USD' : token.symbol}
+            {isUsdMode ? 'USD' : displaySymbol}
           </BodyText>
         </Pressable>
 
@@ -274,10 +407,10 @@ export default function SendScreen() {
           <View style={styles.amountInputRow}>
             <TextInput
               value={amount}
-              onChangeText={(text) => {
-                setAmount(text);
-                if (errorMsg) setErrorMsg(null);
-              }}
+              onChangeText={handleAmountChange}
+              placeholder="0"
+              placeholderTextColor={colors.outline}
+              accessibilityLabel={`Amount in ${isUsdMode ? 'USD' : token.symbol}`}
               keyboardType="decimal-pad"
               style={styles.amountBigInput}
             />
@@ -288,34 +421,11 @@ export default function SendScreen() {
           <MonoText style={styles.fiatEstimate}>{fiatEquivalent}</MonoText>
         </View>
 
-        {/* Percentage Shortcuts */}
+        {/* Amount shortcuts */}
         <View style={styles.percentGrid}>
-          <Pressable
-            onPress={() => handlePercent(25)}
-            style={({ pressed }) => [
-              styles.percentBtn,
-              pressed && styles.percentPressed,
-            ]}>
-            <MonoText style={styles.percentText}>25%</MonoText>
-          </Pressable>
-          <Pressable
-            onPress={() => handlePercent(50)}
-            style={({ pressed }) => [
-              styles.percentBtn,
-              pressed && styles.percentPressed,
-            ]}>
-            <MonoText style={styles.percentText}>50%</MonoText>
-          </Pressable>
-          <Pressable
-            onPress={() => handlePercent(75)}
-            style={({ pressed }) => [
-              styles.percentBtn,
-              pressed && styles.percentPressed,
-            ]}>
-            <MonoText style={styles.percentText}>75%</MonoText>
-          </Pressable>
-          <Pressable
-            onPress={() => handlePercent(100)}
+          <Pressable accessibilityRole="button"
+            hitSlop={8}
+            onPress={handleMax}
             style={({ pressed }) => [
               styles.maxBtn,
               pressed && styles.maxPressed,
@@ -334,47 +444,28 @@ export default function SendScreen() {
         </View>
       </Card>
 
-      {/* 4. Network Fee Estimate Card */}
-      <Card variant="low" style={styles.gasCard}>
-        <View style={styles.gasTopRow}>
-          <View style={styles.gasLabelWrap}>
-            <Icon name={icons.gas} size={16} color={colors.success} />
-            <BodyText weight="500" style={styles.gasLabel}>
-              Estimated Network Fee
-            </BodyText>
-          </View>
-          <View style={styles.gasSpeedPill}>
-            <BodyText style={styles.gasSpeedText}>Normal • ~15s</BodyText>
-            <Icon name={icons.edit} size={12} color={colors.outline} />
-          </View>
-        </View>
-
-        <View style={styles.gasBottomRow}>
-          <MonoText weight="600" style={styles.gasAmount}>
-            $1.42{' '}
-            <MonoText style={styles.gasAmountCrypto}>0.00044 ETH</MonoText>
-          </MonoText>
-          <View style={styles.gweiWrap}>
-            <View style={styles.greenDotSm} />
-            <MonoText style={styles.gweiText}>12 Gwei</MonoText>
-          </View>
-        </View>
-      </Card>
-
-      {errorMsg ? (
-        <BodyText style={styles.errorBanner}>{errorMsg}</BodyText>
+      {errorMsg || sendError ? (
+        <BodyText style={styles.errorBanner}>{errorMsg || sendError}</BodyText>
       ) : null}
 
       {/* 5. Primary Continue Action Button */}
       <View style={styles.actionWrap}>
         <PrimaryButton
-          label={sentSuccess ? 'Transaction Sent!' : 'Continue'}
+          label={
+            isSending
+              ? 'Signing & Sending...'
+              : sentSuccess
+              ? 'Transaction Sent!'
+              : 'Next'
+          }
+          loading={isSending}
+          disabled={isSending}
           icon={
-            !sentSuccess ? (
+            !sentSuccess && !isSending ? (
               <Icon name={icons.arrowForward} size={20} color="#FFFFFF" />
-            ) : (
+            ) : sentSuccess ? (
               <Icon name={icons.check} size={20} color="#FFFFFF" />
-            )
+            ) : undefined
           }
           style={sentSuccess ? styles.successBtn : styles.continueBtn}
           onPress={handleContinue}
@@ -564,37 +655,6 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.primaryTint,
   },
-  contactsRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    paddingVertical: 2,
-  },
-  contactChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: radii.full,
-    backgroundColor: colors.surfaceContainer,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-  },
-  contactChipActive: {
-    borderColor: colors.brand,
-  },
-  contactChipPressed: {
-    backgroundColor: colors.surfaceElevated,
-  },
-  contactName: {
-    ...typography.caption,
-    color: colors.textPrimary,
-  },
-  contactAddress: {
-    ...typography.caption,
-    fontSize: 11,
-    color: colors.outline,
-  },
   amountCard: {
     padding: spacing.lg,
     alignItems: 'center',
@@ -646,32 +706,18 @@ const styles = StyleSheet.create({
   },
   percentGrid: {
     flexDirection: 'row',
-    gap: spacing.sm,
-    width: '100%',
-    marginTop: spacing.lg,
-  },
-  percentBtn: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: radii.lg,
-    backgroundColor: colors.surfaceContainer,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
     alignItems: 'center',
-    justifyContent: 'center',
-  },
-  percentPressed: {
-    borderColor: colors.brand,
-  },
-  percentText: {
-    ...typography.dataMonoSm,
-    color: colors.textPrimary,
+    gap: spacing.sm,
+    marginTop: spacing.sm,
   },
   maxBtn: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: radii.lg,
-    backgroundColor: colors.brand,
+    minWidth: 56,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceContainer,
+    borderWidth: 1,
+    borderColor: colors.brand,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -680,7 +726,7 @@ const styles = StyleSheet.create({
   },
   maxText: {
     ...typography.dataMonoSm,
-    color: '#FFFFFF',
+    color: colors.brand,
   },
   availRow: {
     flexDirection: 'row',
@@ -699,59 +745,6 @@ const styles = StyleSheet.create({
   availValue: {
     ...typography.dataMonoSm,
     color: colors.textPrimary,
-  },
-  gasCard: {
-    padding: 14,
-    gap: spacing.sm,
-  },
-  gasTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  gasLabelWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  gasLabel: {
-    ...typography.caption,
-    color: colors.outline,
-  },
-  gasSpeedPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: radii.sm,
-    backgroundColor: colors.surfaceContainer,
-  },
-  gasSpeedText: {
-    ...typography.caption,
-    color: colors.cyan,
-  },
-  gasBottomRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-  },
-  gasAmount: {
-    ...typography.dataMono,
-    color: colors.textPrimary,
-  },
-  gasAmountCrypto: {
-    ...typography.dataMonoSm,
-    color: colors.outline,
-  },
-  gweiWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  gweiText: {
-    ...typography.dataMonoSm,
-    color: colors.success,
   },
   errorBanner: {
     ...typography.caption,

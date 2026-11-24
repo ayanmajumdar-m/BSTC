@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import * as Clipboard from 'expo-clipboard';
+import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
@@ -15,28 +16,64 @@ import {
   Screen,
   ScreenHeader,
 } from '@/components/ui';
-import { getRecentContacts, getTokenDetail } from '@/services/mockWallet';
+import { getTokenDetail } from '@/services/mockWallet';
+import { useWalletState } from '@/state/wallet-state';
 import { colors, icons, radii, spacing, typography } from '@/theme';
 
 export default function RecipientAddressScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ tokenId?: string }>();
   const token = getTokenDetail(params.tokenId);
-  const contacts = getRecentContacts();
+  const { transactions, activeChain } = useWalletState();
+
+  const isSepolia = activeChain === 'sepolia';
+  const isUsdc =
+    params.tokenId === 'sepolia-usdc' ||
+    params.tokenId === 'usdc' ||
+    token.id === 'usdc';
+  const tokenName = isUsdc
+    ? 'USD Coin'
+    : isSepolia && (params.tokenId === 'sepolia-eth' || token.id === 'eth')
+    ? 'Sepolia Ether'
+    : token.name;
+  const targetTokenId = isUsdc
+    ? 'sepolia-usdc'
+    : isSepolia
+    ? 'sepolia-eth'
+    : 'eth';
+
+  const networkName = isSepolia ? 'Sepolia Testnet' : 'Ethereum Mainnet';
+
+  const recentRecipients = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const tx of transactions ?? []) {
+      if (tx.to && !map.has(tx.to)) {
+        map.set(tx.to, `${tx.to.slice(0, 6)}...${tx.to.slice(-4)}`);
+      }
+    }
+    return Array.from(map.entries()).map(([addr, label], idx) => ({
+      id: `rec-${idx}`,
+      name: label,
+      address: addr,
+    }));
+  }, [transactions]);
 
   const [address, setAddress] = useState('');
 
   const isValid = address.trim().startsWith('0x') && address.trim().length >= 10;
 
-  const handlePaste = () => {
-    setAddress('0x71C2a8d10b7849204b77f48107764fbc3b413a9');
+  const handlePaste = async () => {
+    const text = (await Clipboard.getStringAsync()).trim();
+    if (text) {
+      setAddress(text);
+    }
   };
 
   const handleSelectRecipient = (selectedAddress: string) => {
     router.navigate({
       pathname: '/send',
       params: {
-        tokenId: token.id,
+        tokenId: targetTokenId,
         recipient: selectedAddress,
       },
     });
@@ -54,7 +91,7 @@ export default function RecipientAddressScreen() {
         <View style={styles.contextLeft}>
           <View style={styles.tokenDot} />
           <BodyText weight="500" style={styles.contextText}>
-            Sending {token.name} on {token.networkBadge ?? 'Mainnet'}
+            Sending {tokenName} on {networkName}
           </BodyText>
         </View>
       </View>
@@ -98,9 +135,7 @@ export default function RecipientAddressScreen() {
                   color={colors.outline}
                 />
               }
-              onPress={() => {
-                setAddress('0x8f2a63B19E47c0F198e3bF41065c71d02E244b9c');
-              }}
+              onPress={() => router.push('/qr')}
             />
           </View>
         </View>
@@ -109,47 +144,54 @@ export default function RecipientAddressScreen() {
           <View style={styles.validationRow}>
             <Icon name={icons.check} size={14} color={colors.success} />
             <BodyText style={styles.validationText}>
-              Valid {token.name} format address
+              Valid address format
             </BodyText>
           </View>
         ) : null}
       </View>
 
-      {/* Recent Contacts List */}
+      {/* Recent Recipients List */}
       <View style={styles.contactsSection}>
         <HeadlineText weight="700" style={styles.sectionTitle}>
-          Recent Contacts
+          Recent Recipients
         </HeadlineText>
 
         <View style={styles.contactsCard}>
-          {contacts.map((contact, idx) => (
-            <Pressable
-              key={contact.id}
-              onPress={() => handleSelectRecipient(contact.address)}
-              accessibilityRole="button"
-              accessibilityLabel={`Select ${contact.name}`}
-              style={({ pressed }) => [
-                styles.contactRow,
-                idx > 0 && styles.contactDivider,
-                pressed && styles.contactRowPressed,
-              ]}>
-              <Avatar initials={contact.name.slice(0, 2).toUpperCase()} size={40} />
-              <View style={styles.contactMeta}>
-                <HeadlineText weight="600" style={styles.contactName}>
-                  {contact.name}
-                </HeadlineText>
-                <MonoText style={styles.contactAddress}>
-                  {contact.ens ? `${contact.ens} • ` : ''}
-                  {`${contact.address.slice(0, 6)}...${contact.address.slice(-4)}`}
-                </MonoText>
-              </View>
-              <Icon
-                name={icons.chevronRight}
-                size={18}
-                color={colors.outline}
-              />
-            </Pressable>
-          ))}
+          {recentRecipients.length > 0 ? (
+            recentRecipients.map((contact, idx) => (
+              <Pressable
+                key={contact.id}
+                onPress={() => handleSelectRecipient(contact.address)}
+                accessibilityRole="button"
+                accessibilityLabel={`Select ${contact.name}`}
+                style={({ pressed }) => [
+                  styles.contactRow,
+                  idx > 0 && styles.contactDivider,
+                  pressed && styles.contactRowPressed,
+                ]}>
+                <Avatar initials={contact.address.slice(2, 4).toUpperCase()} size={40} />
+                <View style={styles.contactMeta}>
+                  <HeadlineText weight="600" style={styles.contactName}>
+                    {contact.name}
+                  </HeadlineText>
+                  <MonoText style={styles.contactAddress}>
+                    {`${contact.address.slice(0, 8)}...${contact.address.slice(-6)}`}
+                  </MonoText>
+                </View>
+                <Icon
+                  name={icons.chevronRight}
+                  size={18}
+                  color={colors.outline}
+                />
+              </Pressable>
+            ))
+          ) : (
+            <View style={styles.emptyContacts}>
+              <BodyText style={styles.emptyContactsText}>
+                No previous recipient addresses recorded
+              </BodyText>
+            </View>
+          )}
         </View>
       </View>
 
@@ -261,6 +303,17 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.borderSubtle,
     overflow: 'hidden',
+  },
+  emptyContacts: {
+    paddingVertical: spacing.xl,
+    paddingHorizontal: spacing.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyContactsText: {
+    ...typography.bodySecondary,
+    color: colors.outline,
+    textAlign: 'center',
   },
   contactRow: {
     flexDirection: 'row',

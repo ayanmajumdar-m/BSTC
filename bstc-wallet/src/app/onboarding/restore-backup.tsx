@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Pressable, StyleSheet, View, Modal } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import {
@@ -8,7 +8,6 @@ import {
   Card,
   HeadlineText,
   Icon,
-  IconButton,
   Input,
   Screen,
   ScreenHeader,
@@ -68,23 +67,14 @@ export default function RestoreBackupScreen() {
       <ScreenHeader
         title="Restore Backup"
         onBack={() => router.back()}
-        right={
-          <IconButton
-            accessibilityLabel="Restore info"
-            size={36}
-            variant="ghost">
-            <Icon name={icons.info} size={20} color={colors.outline} />
-          </IconButton>
-        }
       />
 
       <View style={styles.headerTextWrap}>
         <HeadlineText weight="600" style={styles.title}>
-          Restore from Cloud
+          Restore wallet
         </HeadlineText>
         <BodyText style={styles.subtitle}>
-          A cloud backup was found for your account. Authenticate to decrypt
-          and restore your wallet onto this device.
+          Enter your backup password.
         </BodyText>
       </View>
 
@@ -98,9 +88,6 @@ export default function RestoreBackupScreen() {
             <BodyText weight="600" style={styles.backupTitle}>
               Personal Vault
             </BodyText>
-            <BodyText style={styles.backupDesc}>
-              Oct 24, 2023 · alex.vance@gmail.com
-            </BodyText>
           </View>
         </View>
 
@@ -108,22 +95,6 @@ export default function RestoreBackupScreen() {
           <Icon name={icons.checkCircle} size={20} color={colors.success} />
         </View>
       </Card>
-
-      {/* Biometric Quick Option */}
-      <Button
-        label="Verify with Biometrics"
-        variant="secondary"
-        icon={<Icon name={icons.fingerprint} size={20} color={colors.primaryTint} />}
-        onPress={handleRestore}
-        style={styles.biometricBtn}
-      />
-
-      {/* Divider */}
-      <View style={styles.dividerRow}>
-        <View style={styles.line} />
-        <BodyText style={styles.orText}>or enter password</BodyText>
-        <View style={styles.line} />
-      </View>
 
       {/* Password Form */}
       <View style={styles.formSection}>
@@ -152,7 +123,7 @@ export default function RestoreBackupScreen() {
       {/* Primary CTA */}
       <View style={styles.footer}>
         <Button
-          label={restoring ? 'Decrypting & Restoring...' : 'Restore Wallet'}
+          label={restoring ? 'Restoring...' : 'Restore Wallet'}
           variant="primary"
           loading={restoring}
           disabled={!password && !restoring}
@@ -228,33 +199,8 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: colors.textPrimary,
   },
-  backupDesc: {
-    ...typography.caption,
-    color: colors.outline,
-  },
   verifiedBadge: {
     padding: 2,
-  },
-  biometricBtn: {
-    width: '100%',
-    minHeight: 48,
-  },
-  dividerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingVertical: spacing.xs,
-  },
-  line: {
-    flex: 1,
-    height: 1,
-    backgroundColor: colors.borderSubtle,
-  },
-  orText: {
-    ...typography.caption,
-    color: colors.outline,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
   },
   formSection: {
     gap: spacing.sm,

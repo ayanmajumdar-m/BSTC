@@ -6,10 +6,8 @@ import {
   BodyText,
   Button,
   Card,
-  Divider,
   HeadlineText,
   Icon,
-  IconButton,
   Screen,
   ScreenHeader,
   Toggle,
@@ -27,7 +25,7 @@ export default function CloudBackupScreen() {
   const [backupStatus, setBackupStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const [errorMessage, setErrorMessage] = useState('');
 
-  const { backupWallet } = useWalletState();
+  const { backupWallet, address } = useWalletState();
   
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -73,14 +71,6 @@ export default function CloudBackupScreen() {
       <ScreenHeader
         title="Cloud Backup"
         onBack={() => router.back()}
-        right={
-          <IconButton
-            accessibilityLabel="Backup information"
-            size={36}
-            variant="ghost">
-            <Icon name={icons.info} size={20} color={colors.outline} />
-          </IconButton>
-        }
       />
 
       {/* Hero Provider Card */}
@@ -94,7 +84,7 @@ export default function CloudBackupScreen() {
               Google Drive
             </HeadlineText>
             <BodyText style={styles.providerEmail}>
-              alex.vance@gmail.com
+              {address ? `${address.slice(0, 6)}...${address.slice(-4)}` : 'Non-Custodial Keystore'}
             </BodyText>
           </View>
         </View>
@@ -107,7 +97,6 @@ export default function CloudBackupScreen() {
         </View>
       </Card>
 
-      {/* Sync & Backup Details Card */}
       <Card variant="low" style={styles.detailsCard}>
         <View style={styles.detailRow}>
           <View>
@@ -116,18 +105,12 @@ export default function CloudBackupScreen() {
             </BodyText>
             <BodyText style={styles.detailSub}>{lastBackupText}</BodyText>
           </View>
-          <BodyText style={styles.sizeText}>14.2 KB</BodyText>
         </View>
-
-        <Divider />
 
         <View style={styles.detailRow}>
           <View style={styles.toggleMeta}>
             <BodyText weight="600" style={styles.detailLabel}>
               Auto-backup
-            </BodyText>
-            <BodyText style={styles.detailSub}>
-              Sync encrypted backup when tokens change
             </BodyText>
           </View>
           <Toggle
@@ -138,14 +121,9 @@ export default function CloudBackupScreen() {
         </View>
       </Card>
 
-      {/* Client-Side Encryption Guarantee */}
       <Card variant="low" style={styles.encryptionCard}>
-        <View style={styles.encryptionIconWrap}>
-          <Icon name={icons.lock} size={20} color={colors.success} />
-        </View>
         <BodyText style={styles.encryptionText}>
-          AES-256 client-side encrypted before cloud transmission. Google cannot
-          read your recovery phrase or transaction history.
+          Backup is encrypted before upload.
         </BodyText>
       </Card>
 
@@ -260,10 +238,6 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.outline,
     marginTop: 2,
-  },
-  sizeText: {
-    ...typography.dataMonoSm,
-    color: colors.outline,
   },
   toggleMeta: {
     flex: 1,

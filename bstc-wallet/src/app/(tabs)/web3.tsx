@@ -18,9 +18,9 @@ import {
 import {
   getFeaturedProtocols,
   getRecentDApps,
-  MOCK_WALLET_ADDRESS,
   Web3DApp,
 } from '@/services/mockWallet';
+import { useWalletState } from '@/state/wallet-state';
 import { colors, icons, radii, spacing, typography } from '@/theme';
 
 const CATEGORIES = [
@@ -34,10 +34,12 @@ const CATEGORIES = [
 
 export default function Web3Screen() {
   const router = useRouter();
+  const { address, networkLabel } = useWalletState();
+  const shortAddress = address ? `${address.slice(0, 6)}...${address.slice(-4)}` : '0x...';
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('all');
 
-  const [recentDApps, setRecentDApps] = useState(() => getRecentDApps());
+  const [recentDApps, setRecentDApps] = useState<Web3DApp[]>([]);
   const allProtocols = useMemo(() => getFeaturedProtocols(), []);
 
   const filteredProtocols = useMemo(() => {
@@ -70,7 +72,7 @@ export default function Web3Screen() {
             style={({ pressed }) => [styles.networkPill, pressed && { opacity: 0.8 }]}>
             <View style={styles.networkDot} />
             <BodyText weight="600" style={styles.networkText}>
-              Ethereum
+              {networkLabel}
             </BodyText>
             <Icon name={icons.expandMore} size={14} color={colors.outline} />
           </Pressable>
@@ -86,14 +88,14 @@ export default function Web3Screen() {
           <View>
             <BodyText style={styles.sessionCaption}>Active Session</BodyText>
             <MonoText style={styles.sessionAddress}>
-              {`${MOCK_WALLET_ADDRESS.slice(0, 6)}...${MOCK_WALLET_ADDRESS.slice(-4)}`}
+              {shortAddress}
             </MonoText>
           </View>
         </View>
         <View style={styles.activeStatusBadge}>
           <View style={styles.pulsingGreenDot} />
           <BodyText weight="600" style={styles.activeStatusText}>
-            Mainnet Active
+            {networkLabel} Active
           </BodyText>
         </View>
       </Card>
@@ -133,9 +135,9 @@ export default function Web3Screen() {
             onPress={() => router.push('/web3/approvals')}
             style={styles.manageApprovalsBtn}>
             <BodyText weight="600" style={styles.manageApprovalsText}>
-              2 At Risk
+              Manage
             </BodyText>
-            <Icon name={icons.chevronRight} size={14} color={colors.error} />
+            <Icon name={icons.chevronRight} size={14} color={colors.outline} />
           </Pressable>
         </View>
 
@@ -192,46 +194,48 @@ export default function Web3Screen() {
       </Card>
 
       {/* Recent dApps (Grid) */}
-      <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <HeadlineText weight="600" style={styles.sectionTitle}>
-            Recent dApps
-          </HeadlineText>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Clear recent dApps"
-            onPress={() => setRecentDApps([])}>
-            <BodyText style={styles.clearBtn}>Clear</BodyText>
-          </Pressable>
-        </View>
-
-        <View style={styles.recentGrid}>
-          {recentDApps.map((dapp) => (
+      {recentDApps.length > 0 ? (
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <HeadlineText weight="600" style={styles.sectionTitle}>
+              Recent dApps
+            </HeadlineText>
             <Pressable
-              key={dapp.id}
               accessibilityRole="button"
-              accessibilityLabel={dapp.name}
-              onPress={() => router.push('/web3/connect')}
-              style={({ pressed }) => [
-                styles.dappCard,
-                pressed && styles.dappCardPressed,
-              ]}>
-              <View style={styles.dappIconWrap}>
-                <Icon
-                  name={dapp.icon as any}
-                  size={22}
-                  color={dapp.iconColor}
-                />
-                {dapp.active ? <View style={styles.dappActiveDot} /> : null}
-              </View>
-              <BodyText weight="500" style={styles.dappName} numberOfLines={1}>
-                {dapp.name}
-              </BodyText>
-              <BodyText style={styles.dappMeta}>{dapp.time}</BodyText>
+              accessibilityLabel="Clear recent dApps"
+              onPress={() => setRecentDApps([])}>
+              <BodyText style={styles.clearBtn}>Clear</BodyText>
             </Pressable>
-          ))}
+          </View>
+
+          <View style={styles.recentGrid}>
+            {recentDApps.map((dapp) => (
+              <Pressable
+                key={dapp.id}
+                accessibilityRole="button"
+                accessibilityLabel={dapp.name}
+                onPress={() => router.push('/web3/connect')}
+                style={({ pressed }) => [
+                  styles.dappCard,
+                  pressed && styles.dappCardPressed,
+                ]}>
+                <View style={styles.dappIconWrap}>
+                  <Icon
+                    name={dapp.icon as any}
+                    size={22}
+                    color={dapp.iconColor}
+                  />
+                  {dapp.active ? <View style={styles.dappActiveDot} /> : null}
+                </View>
+                <BodyText weight="500" style={styles.dappName} numberOfLines={1}>
+                  {dapp.name}
+                </BodyText>
+                <BodyText style={styles.dappMeta}>{dapp.time}</BodyText>
+              </Pressable>
+            ))}
+          </View>
         </View>
-      </View>
+      ) : null}
 
       {/* Popular / Featured dApps List */}
       <View style={styles.section}>
@@ -410,13 +414,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: radii.sm,
-    backgroundColor: 'rgba(246, 70, 93, 0.12)',
+    backgroundColor: colors.surfaceContainer,
     borderWidth: 1,
-    borderColor: 'rgba(246, 70, 93, 0.3)',
+    borderColor: colors.borderSubtle,
   },
   manageApprovalsText: {
     fontSize: 11,
-    color: colors.error,
+    color: colors.textSecondary,
   },
   securityActionsRow: {
     flexDirection: 'row',

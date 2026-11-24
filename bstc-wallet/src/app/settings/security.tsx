@@ -1,8 +1,6 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, View, Modal, FlatList } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { KeyboardAvoidingView, Platform } from 'react-native';
 
 import {
   BodyText,
@@ -16,23 +14,12 @@ import {
   Toggle,
 } from '@/components/ui';
 import { colors, icons, radii, spacing, typography } from '@/theme';
-
-const AUTO_LOCK_OPTIONS = [
-  'Immediately',
-  '1 Minute',
-  '5 Minutes',
-  '15 Minutes',
-  '30 Minutes',
-  'Never'
-];
+import { useWalletState } from '@/state/wallet-state';
 
 export default function SecurityScreen() {
   const router = useRouter();
-  const [biometricLock, setBiometricLock] = useState(true);
+  const { isLocked, lockWallet, unlockWallet } = useWalletState();
   const [privacyScreen, setPrivacyScreen] = useState(true);
-  
-  const [autoLockOption, setAutoLockOption] = useState('Immediately');
-  const [showAutoLockModal, setShowAutoLockModal] = useState(false);
 
   return (
     <Screen scroll contentContainerStyle={styles.content}>
@@ -80,7 +67,7 @@ export default function SecurityScreen() {
 
         <Card variant="low" padding="none" style={styles.cardGroup}>
           {/* PIN Settings */}
-          <Pressable
+          <Pressable accessibilityRole="button"
             onPress={() => router.push('/settings/pin')}
             style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
             <View style={styles.rowLeft}>
@@ -99,57 +86,6 @@ export default function SecurityScreen() {
             <View style={styles.rowRight}>
               <BodyText weight="600" style={styles.pinBadge}>
                 Enabled
-              </BodyText>
-              <Icon name={icons.chevronRight} size={18} color={colors.outline} />
-            </View>
-          </Pressable>
-
-          <View style={styles.divider} />
-
-          {/* Biometric Unlock */}
-          <View style={styles.row}>
-            <View style={styles.rowLeft}>
-              <View style={styles.iconWrap}>
-                <Icon name={icons.fingerprint} size={20} color={colors.primaryTint} />
-              </View>
-              <View style={styles.rowMeta}>
-                <BodyText weight="600" style={styles.rowTitle}>
-                  Biometric Unlock
-                </BodyText>
-                <BodyText style={styles.rowDesc}>
-                  FaceID / TouchID authentication
-                </BodyText>
-              </View>
-            </View>
-            <Toggle
-              value={biometricLock}
-              onValueChange={setBiometricLock}
-              accessibilityLabel="Toggle Biometrics"
-            />
-          </View>
-
-          <View style={styles.divider} />
-
-          {/* Auto-Lock */}
-          <Pressable
-            onPress={() => setShowAutoLockModal(true)}
-            style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
-            <View style={styles.rowLeft}>
-              <View style={styles.iconWrap}>
-                <Icon name={icons.timer} size={20} color={colors.primaryTint} />
-              </View>
-              <View style={styles.rowMeta}>
-                <BodyText weight="600" style={styles.rowTitle}>
-                  Auto-Lock
-                </BodyText>
-                <BodyText style={styles.rowDesc}>
-                  Inactivity timer protection
-                </BodyText>
-              </View>
-            </View>
-            <View style={styles.rowRight}>
-              <BodyText weight="600" style={styles.autoLockValue}>
-                {autoLockOption}
               </BodyText>
               <Icon name={icons.chevronRight} size={18} color={colors.outline} />
             </View>
@@ -188,8 +124,32 @@ export default function SecurityScreen() {
         </BodyText>
 
         <Card variant="low" padding="none" style={styles.cardGroup}>
+          {/* Recovery Phrase */}
+          <Pressable accessibilityRole="button"
+            onPress={() => router.push('/settings/secret-phrase')}
+            style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
+            <View style={styles.rowLeft}>
+              <View style={styles.iconWrap}>
+                <Icon name={icons.key} size={20} color={colors.primaryTint} />
+              </View>
+              <View style={styles.rowMeta}>
+                <BodyText weight="600" style={styles.rowTitle}>
+                  Recovery Phrase
+                </BodyText>
+                <BodyText style={styles.rowDesc}>
+                  View 12-word seed phrase
+                </BodyText>
+              </View>
+            </View>
+            <View style={styles.rowRight}>
+              <Icon name={icons.chevronRight} size={18} color={colors.outline} />
+            </View>
+          </Pressable>
+
+          <View style={styles.divider} />
+
           {/* Cloud Backup */}
-          <Pressable
+          <Pressable accessibilityRole="button"
             onPress={() => router.push('/settings/cloud-backup')}
             style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
             <View style={styles.rowLeft}>
@@ -212,56 +172,69 @@ export default function SecurityScreen() {
         </Card>
       </View>
 
+      {/* Section 3: Session & Enclave Lock */}
+      <View style={styles.section}>
+        <BodyText weight="600" style={styles.sectionHeader}>
+          Session & Lock
+        </BodyText>
+
+        <Card variant="low" padding="none" style={styles.cardGroup}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={async () => {
+              try {
+                if (isLocked) {
+                  await unlockWallet();
+                } else {
+                  await lockWallet();
+                }
+              } catch (e) {
+                console.error('Lock/unlock toggle failed:', e);
+              }
+            }}
+            style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
+            <View style={styles.rowLeft}>
+              <View style={styles.iconWrap}>
+                <Icon
+                  name={isLocked ? icons.lockOpen : icons.lock}
+                  size={20}
+                  color={isLocked ? colors.warning : colors.primaryTint}
+                />
+              </View>
+              <View style={styles.rowMeta}>
+                <BodyText weight="600" style={styles.rowTitle}>
+                  {isLocked ? 'Unlock Wallet' : 'Lock Wallet Now'}
+                </BodyText>
+                <BodyText style={styles.rowDesc}>
+                  {isLocked
+                    ? 'Session is locked • Keystore signing disabled'
+                    : 'Locks keystore • Requires unlock to sign or view phrase'}
+                </BodyText>
+              </View>
+            </View>
+            <View style={styles.rowRight}>
+              <BodyText
+                weight="600"
+                style={[
+                  styles.pinBadge,
+                  { color: isLocked ? colors.warning : colors.success },
+                ]}>
+                {isLocked ? 'Locked' : 'Active'}
+              </BodyText>
+              <Icon name={icons.chevronRight} size={18} color={colors.outline} />
+            </View>
+          </Pressable>
+        </Card>
+      </View>
+
       {/* Cryptographic Trust Footer */}
       <View style={styles.footerNote}>
         <Icon name={icons.lock} size={18} color={colors.outline} />
         <BodyText style={styles.footerText}>
           All cryptographic keys are isolated in your device hardware enclave.
-          BSTC zero-knowledge architecture prevents remote extraction.
+
         </BodyText>
       </View>
-
-      {/* Auto-Lock Modal */}
-      <Modal visible={showAutoLockModal} transparent animationType="slide">
-        <SafeAreaView style={styles.modalOverlay} edges={['top', 'bottom']}>
-          <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : 'padding'}
-            style={styles.keyboardAvoiding}
-          >
-            <View style={styles.modalContent}>
-              <View style={styles.modalHeader}>
-                <HeadlineText style={styles.modalTitle}>Auto-Lock</HeadlineText>
-                <Pressable onPress={() => setShowAutoLockModal(false)} style={styles.closeBtn}>
-                  <Icon name={icons.close} size={24} color={colors.outline} />
-                </Pressable>
-              </View>
-
-              <FlatList
-                data={AUTO_LOCK_OPTIONS}
-                keyExtractor={(item) => item}
-                style={styles.list}
-                renderItem={({ item }) => {
-                  const isSelected = item === autoLockOption;
-                  return (
-                    <Pressable
-                      style={({ pressed }) => [styles.optionRow, pressed && styles.rowPressed]}
-                      onPress={() => {
-                        setAutoLockOption(item);
-                        setShowAutoLockModal(false);
-                      }}
-                    >
-                      <BodyText style={[styles.optionText, isSelected && { color: colors.primaryTint, fontWeight: '600' }]}>
-                        {item}
-                      </BodyText>
-                      {isSelected && <Icon name={icons.check} size={20} color={colors.primaryTint} />}
-                    </Pressable>
-                  );
-                }}
-              />
-            </View>
-          </KeyboardAvoidingView>
-        </SafeAreaView>
-      </Modal>
 
     </Screen>
   );
@@ -386,11 +359,6 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: radii.sm,
   },
-  autoLockValue: {
-    ...typography.caption,
-    fontSize: 12,
-    color: colors.primaryTint,
-  },
   verifiedChip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -421,50 +389,5 @@ const styles = StyleSheet.create({
     color: colors.outline,
     flex: 1,
     lineHeight: 18,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-  },
-  keyboardAvoiding: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  modalContent: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radii.xl,
-    borderTopRightRadius: radii.xl,
-    maxHeight: '80%',
-    minHeight: '40%',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: spacing.lg,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderSubtle,
-  },
-  modalTitle: {
-    fontSize: 18,
-    color: colors.textPrimary,
-  },
-  closeBtn: {
-    padding: spacing.xs,
-  },
-  list: {
-    paddingHorizontal: spacing.sm,
-    paddingBottom: spacing.xxl,
-  },
-  optionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: spacing.md,
-    borderRadius: radii.md,
-  },
-  optionText: {
-    fontSize: 16,
-    color: colors.textPrimary,
   },
 });

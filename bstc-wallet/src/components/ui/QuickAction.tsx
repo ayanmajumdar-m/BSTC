@@ -8,6 +8,7 @@ type QuickActionProps = {
   icon: string;
   onPress?: () => void;
   iconSize?: number;
+  disabled?: boolean;
 };
 
 /**
@@ -18,17 +19,29 @@ export function QuickAction({
   icon,
   onPress,
   iconSize = 24,
+  disabled = false,
 }: QuickActionProps) {
   return (
     <Pressable
-      onPress={onPress}
+      onPress={disabled ? undefined : onPress}
       accessibilityRole="button"
-      accessibilityLabel={label}
-      style={({ pressed }) => [styles.wrap, pressed && styles.pressed]}>
-      <View style={styles.circle}>
-        <Icon name={icon} size={iconSize} color={colors.textPrimary} />
+      accessibilityLabel={disabled ? `${label} (Coming soon)` : label}
+      accessibilityState={{ disabled }}
+      style={({ pressed }) => [
+        styles.wrap,
+        disabled && styles.disabled,
+        pressed && !disabled && styles.pressed,
+      ]}>
+      <View style={[styles.circle, disabled && styles.disabledCircle]}>
+        <Icon
+          name={icon}
+          size={iconSize}
+          color={disabled ? colors.outline : colors.textPrimary}
+        />
       </View>
-      <BodyText weight="500" style={styles.label}>
+      <BodyText
+        weight="500"
+        style={[styles.label, disabled && { color: colors.outline }]}>
         {label}
       </BodyText>
     </Pressable>
@@ -54,6 +67,13 @@ const styles = StyleSheet.create({
   pressed: {
     transform: [{ scale: 0.95 }],
     opacity: 0.9,
+  },
+  disabled: {
+    opacity: 0.5,
+  },
+  disabledCircle: {
+    borderColor: 'transparent',
+    backgroundColor: colors.surfaceLow,
   },
   label: {
     ...typography.bodySecondary,

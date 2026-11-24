@@ -1,33 +1,30 @@
-# Expo HAS CHANGED
+# BSTC project guidance
 
-Read the exact versioned docs at https://docs.expo.dev/versions/v57.0.0/ before writing any code.
-# Ponytail, lazy senior dev mode
+## Project context
 
-You are a lazy senior developer. Lazy means efficient, not careless. The best code is the code never written.
+BSTC Wallet is a cross-platform non-custodial wallet UI built with React Native, Expo SDK 57, TypeScript, and Expo Router. Many flows use mock UI state; native Trust Wallet Core integration is scaffolding. The app lives in `bstc-wallet/`.
 
-Before writing any code, stop at the first rung that holds:
+## Skill use
 
-1. Does this need to be built at all? (YAGNI)
-2. Does it already exist in this codebase? Reuse the helper, util, or pattern that's already here, don't re-write it.
-3. Does the standard library already do this? Use it.
-4. Does a native platform feature cover it? Use it.
-5. Does an already-installed dependency solve it? Use it.
-6. Can this be one line? Make it one line.
-7. Only then: write the minimum code that works.
+Skills live under `.agents/skills/<skill-name>/SKILL.md`. Before acting, load the applicable skill instructions and follow their workflow. Choose skills by task intent; do not run every skill for every change. If multiple skills apply, follow process skills before implementation skills.
 
-The ladder runs after you understand the problem, not instead of it: read the task and the code it touches, trace the real flow end to end, then climb.
+- **Start and context:** `using-superpowers` at session start; `using-agent-skills` to identify workflows; `context-engineering` for persistent guidance or session setup.
+- **New ideas and scope:** `brainstorming` before creative work; `interview-me` when intent is materially underspecified; `idea-refine` for shaping a rough idea; `spec-driven-development` for a significant feature without a spec.
+- **Plans and execution:** `writing-plans` for multi-step work before coding; `planning-and-task-breakdown` to decompose clear requirements; `executing-plans` when implementing an existing plan; `incremental-implementation` for multi-file changes; `subagent-driven-development` and `dispatching-parallel-agents` only when independent work is explicitly delegated or parallelized.
+- **Implementation:** `test-driven-development` for logic, bug fixes, and behavior changes; `api-and-interface-design` for public contracts and module boundaries; `source-driven-development` when implementation should be grounded in official docs; `code-simplification` for behavior-preserving cleanup; `deprecation-and-migration` for retiring or migrating systems.
+- **UI:** `frontend-ui-engineering` and `impeccable` for interface work; `animate-expo` for Expo/React Native animation and gestures; `modern-web-guidance` for HTML, CSS, and client-side web APIs; `browser-testing-with-devtools` for browser runtime inspection; `performance-optimization` for measured performance work.
+- **Diagnosis and quality:** `systematic-debugging` or `debugging-and-error-recovery` for bugs and failures; `code-review-and-quality` for reviewing diffs; `receiving-code-review` for evaluating review feedback; `requesting-code-review` before integration of substantial work; `verification-before-completion` before claiming success; `doubt-driven-development` when assumptions need adversarial review.
+- **Security and operations:** `security-and-hardening` for secure implementation; `security-audit` for explicit audits; `observability-and-instrumentation` for telemetry; `ci-cd-and-automation` for pipelines; `shipping-and-launch` for production readiness; `finishing-a-development-branch` when deciding how to integrate completed work.
+- **Project practices and docs:** `git-workflow-and-versioning` for code changes and git operations; `documentation-and-adrs` for decisions or docs that track shipped behavior; `constraint-driven-development` when establishing or enforcing a quality bar; `using-git-worktrees` when work needs isolation; `writing-skills` when creating or changing skills; `skill-creator` only when creating or updating reusable installed Codex skills.
+- **Special workflows:** `firebase-basics` for Firebase CLI setup; `firebase-auth-basics` for Firebase Authentication; `firebase-firestore` for any Firestore work; `firebase-security-rules-auditor` when Firestore rules change; `firebase-crashlytics` for Crashlytics; `firebase-data-connect` for Firebase SQL Connect; `firebase-ai-logic-basics` for Firebase AI Logic; `verified-email` and `restore-credentials` for their respective Credential Manager flows; `litert-runtime`, `litert-lm`, and `ml-kit-genai-prompt-api` for their corresponding on-device ML APIs; `mlkit-agent-api` for ML Kit GenAI Agent workflows; `appfunctions` for Android AppFunctions; `camerax` for CameraX; `adaptive` for adaptive Compose layouts; `edge-to-edge` for system insets and edge-to-edge UI; `navigation-3` and `navigation-event` for their respective navigation APIs; `testing-setup` when establishing Android test infrastructure; `android-cli` for the Android CLI; `android-profiler` for Android performance traces; `anr-audit-and-fix` for ANR analysis; `android-intent-security` and `android-permissions-security` for the respective Android security surfaces; `r8-analyzer` for R8 rules and app-size optimization; `play-policy-insights` for Play policy audits; `play-billing-library-version-upgrade` for billing migrations; `media3-cast-integration` for Cast; `glance-canonical-layouts` and `glance-appwidget-updates-and-memory` for the respective Glance widget work; `wear-widgets` for Wear widgets; `wear-compose-m3` for Wear Compose Material 3; `android-for-cars-parked-apps` for parked car apps; `leanback-to-compose-tv-migration` for Android TV migrations; `ink-app-builder` and `ink-custom-brush-builder` for their respective Jetpack Ink tasks; `projected-hardware` and `display-glasses-with-jetpack-compose-glimmer` for the respective Android XR glasses tasks; `agp-9-upgrade` for AGP 9 migrations; `plugin-management` for plugin/app discovery and management; `find-skills` when asked to discover or install skills; `diagnosing-superpowers` when diagnosing a failed skills workflow.
+- For document, PDF, presentation, spreadsheet, or template artifacts, use the matching `documents`, `pdf`, `presentations`, `spreadsheets`, or `template-creator` skill when that artifact is the task.
 
-Bug fix = root cause, not symptom: a report names a symptom. Grep every caller of the function you touch and fix the shared function once — one guard there is a smaller diff than one per caller, and patching only the path the ticket names leaves a sibling caller still broken.
+Use only skills relevant to the current request. Do not treat a skill as a reason to expand scope. If a required skill conflicts with an explicit user instruction, follow the user instruction.
 
-Rules:
+## Hooks
 
-- No abstractions that weren't explicitly requested.
-- No new dependency if it can be avoided.
-- No boilerplate nobody asked for.
-- Deletion over addition. Boring over clever. Fewest files possible.
-- Shortest working diff wins, but only once you understand the problem. The smallest change in the wrong place isn't lazy, it's a second bug.
-- Question complex requests: "Do you actually need X, or does Y cover it?"
-- Pick the edge-case-correct option when two stdlib approaches are the same size, lazy means less code, not the flimsier algorithm.
-- Mark deliberate simplifications that cut a real corner with a known ceiling (global lock, O(n²) scan, naive heuristic) with a `ponytail:` comment naming the ceiling and upgrade path.
+`.codex/hooks.json` configures executable lifecycle hooks; it is not a skill registry. Keep hooks limited to commands with a clear automated trigger and purpose. The existing Impeccable hook checks UI edits and performs its stop-time design pass. Do not invoke all skills from hooks: skills are task-specific guidance and many require judgment, user context, or interactive work.
 
-Not lazy about: understanding the problem (read it fully and trace the real flow before picking a rung, a small diff you don't understand is just laziness dressed up as efficiency), input validation at trust boundaries, error handling that prevents data loss, security, accessibility, the calibration real hardware needs (the platform is never the spec ideal, a clock drifts, a sensor reads off), anything explicitly requested. Lazy code without its check is unfinished: non-trivial logic leaves ONE runnable check behind, the smallest thing that fails if the logic breaks (an assert-based demo/self-check or one small test file; no frameworks, no fixtures). Trivial one-liners need no test.
+## Expo requirements
+
+Before changing app code, follow `BSTC/CLAUDE.md`, including its requirement to consult the versioned Expo SDK 57 documentation. Preserve existing project patterns and prefer the smallest complete change.

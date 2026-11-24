@@ -2,7 +2,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { BodyText, HeadlineText, Icon } from '@/components/ui/Icon';
 import { PrimaryButton } from '@/components/ui/Button';
-import { colors, spacing, typography } from '@/theme';
+import { colors, icons, spacing, typography } from '@/theme';
 
 type StateProps = {
   title: string;
@@ -10,7 +10,7 @@ type StateProps = {
   icon?: string;
 };
 
-export function EmptyState({ title, message, icon = 'inbox' }: StateProps) {
+export function EmptyState({ title, message, icon = icons.inbox }: StateProps) {
   return (
     <View style={styles.wrap}>
       <Icon name={icon} size={40} color={colors.outline} />
@@ -38,7 +38,7 @@ export function ErrorState({
 }: StateProps & { onRetry?: () => void }) {
   return (
     <View style={styles.wrap}>
-      <Icon name="error_outline" size={40} color={colors.error} />
+      <Icon name={icons.error} size={40} color={colors.error} />
       <HeadlineText weight="600" style={styles.title}>
         {title}
       </HeadlineText>

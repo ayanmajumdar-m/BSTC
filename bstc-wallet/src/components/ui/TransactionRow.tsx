@@ -104,11 +104,16 @@ export function TransactionRow({ tx, onPress, embedded }: TransactionRowProps) {
         </View>
       </View>
       <View style={styles.right}>
-        <MonoText weight="500" style={[styles.primaryAmt, { color: amountColor }]}>
+        <MonoText
+          weight="500"
+          style={[styles.primaryAmt, { color: amountColor }]}
+          numberOfLines={1}>
           {tx.primaryAmount}
         </MonoText>
         {tx.secondaryAmount ? (
-          <MonoText style={styles.secondaryAmt}>{tx.secondaryAmount}</MonoText>
+          <MonoText style={styles.secondaryAmt} numberOfLines={1}>
+            {tx.secondaryAmount}
+          </MonoText>
         ) : null}
       </View>
     </Pressable>
@@ -169,6 +174,7 @@ const styles = StyleSheet.create({
   right: {
     alignItems: 'flex-end',
     gap: 2,
+    maxWidth: '42%',
   },
   primaryAmt: {
     ...typography.dataMono,

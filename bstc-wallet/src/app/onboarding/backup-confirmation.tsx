@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
@@ -11,30 +12,32 @@ import {
   Screen,
   ScreenHeader,
 } from '@/components/ui';
+import { useWalletState } from '@/state/wallet-state';
 import { colors, icons, radii, spacing, typography } from '@/theme';
-
-const MOCK_WORDS = [
-  'glance',
-  'matrix',
-  'velvet',
-  'rocket',
-  'canyon',
-  'harbor',
-  'timber',
-  'whisper',
-  'fossil',
-  'shield',
-  'quantum',
-  'beacon',
-];
 
 export default function BackupConfirmationScreen() {
   const router = useRouter();
+  const { getRecoveryPhrase } = useWalletState();
+  const [words, setWords] = useState<string[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    getRecoveryPhrase()
+      .then((phraseWords) => {
+        if (active) setWords(phraseWords);
+      })
+      .catch((err) => {
+        console.error('Failed to load recovery phrase for confirmation:', err);
+      });
+    return () => {
+      active = false;
+    };
+  }, [getRecoveryPhrase]);
 
   return (
     <Screen scroll contentContainerStyle={styles.content}>
       <ScreenHeader
-        title="Verify Recovery Phrase"
+        title="Verify Phrase"
         onBack={() => router.back()}
         right={
           <View style={styles.stepBadge}>
@@ -47,18 +50,17 @@ export default function BackupConfirmationScreen() {
 
       <View style={styles.headerTextWrap}>
         <HeadlineText weight="600" style={styles.title}>
-          Verify Sequence
+          Verify phrase
         </HeadlineText>
         <BodyText style={styles.subtitle}>
-          Review your 12 secret recovery phrase words in the exact sequence
-          shown below to ensure accuracy before completion.
+          Check that you saved the words in order.
         </BodyText>
       </View>
 
       {/* Sequential word grid */}
       <Card variant="low" style={styles.gridCard}>
         <View style={styles.grid}>
-          {MOCK_WORDS.map((word, index) => (
+          {words.map((word, index) => (
             <View key={index} style={styles.wordPill}>
               <MonoText style={styles.wordIndex}>
                 {String(index + 1).padStart(2, '0')}
@@ -68,22 +70,6 @@ export default function BackupConfirmationScreen() {
               </MonoText>
             </View>
           ))}
-        </View>
-      </Card>
-
-      {/* Verified Status Card */}
-      <Card variant="low" style={styles.verifiedCard}>
-        <View style={styles.verifiedIconWrap}>
-          <Icon name={icons.verified} size={24} color={colors.success} />
-        </View>
-        <View style={styles.verifiedMeta}>
-          <BodyText weight="600" style={styles.verifiedTitle}>
-            Phrase Verified
-          </BodyText>
-          <BodyText style={styles.verifiedDesc}>
-            Your 12-word cryptographic seed has been verified and will be encrypted
-            inside your device hardware enclave.
-          </BodyText>
         </View>
       </Card>
 
@@ -162,35 +148,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: colors.textPrimary,
     flex: 1,
-  },
-  verifiedCard: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.md,
-    padding: spacing.md,
-    backgroundColor: colors.successMuted,
-    borderColor: 'rgba(14, 203, 129, 0.25)',
-  },
-  verifiedIconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: radii.lg,
-    backgroundColor: 'rgba(14, 203, 129, 0.15)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  verifiedMeta: {
-    flex: 1,
-    gap: 4,
-  },
-  verifiedTitle: {
-    fontSize: 15,
-    color: colors.success,
-  },
-  verifiedDesc: {
-    ...typography.caption,
-    color: colors.outline,
-    lineHeight: 18,
   },
   footer: {
     paddingTop: spacing.md,

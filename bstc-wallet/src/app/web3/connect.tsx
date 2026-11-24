@@ -15,11 +15,16 @@ import {
   ScreenHeader,
 } from '@/components/ui';
 import { getDAppConnectionRequest } from '@/services/mockWallet';
+import { useWalletState } from '@/state/wallet-state';
 import { colors, icons, radii, spacing, typography } from '@/theme';
 
 export default function DAppConnectScreen() {
   const router = useRouter();
+  const { address, networkLabel, chainId } = useWalletState();
   const req = getDAppConnectionRequest();
+  const displayAddress = address || req.accountAddress;
+  const displayNetwork = networkLabel || req.networkName;
+  const displayChainId = chainId ? String(chainId) : String(req.chainId);
   const [connected, setConnected] = useState(false);
 
   const handleConnect = () => {
@@ -96,7 +101,7 @@ export default function DAppConnectScreen() {
                 {req.accountName}
               </BodyText>
               <MonoText style={styles.walletAddress}>
-                {`${req.accountAddress.slice(0, 6)}...${req.accountAddress.slice(-4)}`}
+                {displayAddress ? `${displayAddress.slice(0, 6)}...${displayAddress.slice(-4)}` : '0x...'}
               </MonoText>
             </View>
           </View>
@@ -110,10 +115,10 @@ export default function DAppConnectScreen() {
           <View style={styles.networkValueRow}>
             <View style={styles.pulsingGreenDot} />
             <BodyText weight="600" style={styles.networkName}>
-              {req.networkName}
+              {displayNetwork}
             </BodyText>
             <MonoText style={styles.chainIdText}>
-              (Chain ID: {req.chainId})
+              (Chain ID: {displayChainId})
             </MonoText>
           </View>
         </View>

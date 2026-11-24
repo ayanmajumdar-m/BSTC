@@ -210,7 +210,7 @@ export default function PinScreen() {
 
       {/* Footer Reset Button */}
       <View style={styles.footer}>
-        <Pressable onPress={handleReset} style={styles.resetBtn}>
+        <Pressable accessibilityRole="button" onPress={handleReset} style={styles.resetBtn}>
           <BodyText style={styles.resetText}>Reset PIN Setup</BodyText>
         </Pressable>
       </View>

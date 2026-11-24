@@ -36,18 +36,24 @@ export function RecentActivity({
       </View>
 
       <View style={styles.card}>
-        {items.map((tx, index) => (
-          <View key={tx.id}>
-            {index > 0 ? <Divider /> : null}
-            <TransactionRow
-              tx={tx}
-              embedded
-              onPress={
-                onItemPress ? () => onItemPress(tx.id) : undefined
-              }
-            />
+        {items.length === 0 ? (
+          <View style={styles.emptyContainer}>
+            <BodyText style={styles.emptyText}>No recent transactions</BodyText>
           </View>
-        ))}
+        ) : (
+          items.map((tx, index) => (
+            <View key={tx.id}>
+              {index > 0 ? <Divider /> : null}
+              <TransactionRow
+                tx={tx}
+                embedded
+                onPress={
+                  onItemPress ? () => onItemPress(tx.id) : undefined
+                }
+              />
+            </View>
+          ))
+        )}
       </View>
     </View>
   );
@@ -76,5 +82,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.borderSubtle,
     overflow: 'hidden',
+  },
+  emptyContainer: {
+    paddingVertical: spacing.lg,
+    paddingHorizontal: spacing.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyText: {
+    ...typography.bodySecondary,
+    color: colors.outline,
   },
 });

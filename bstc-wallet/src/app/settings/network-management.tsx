@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import {
   BodyText,
@@ -11,84 +11,104 @@ import {
   ScreenHeader,
   Toggle,
 } from '@/components/ui';
+import { ChainKey } from '@/config/rpc';
 import { useWalletState } from '@/state/wallet-state';
 import { colors, icons, radii, spacing, typography } from '@/theme';
 
 type NetworkItem = {
   id: string;
+  chainKey?: ChainKey;
   name: string;
   subtitle: string;
   symbol: string;
   color: string;
   enabled: boolean;
+  supported: boolean;
 };
 
 const INITIAL_NETWORKS: NetworkItem[] = [
   {
-    id: 'all',
-    name: 'All Networks',
-    subtitle: 'Aggregate multi-chain view',
-    symbol: '⚡',
+    id: 'eth',
+    chainKey: 'mainnet',
+    name: 'Ethereum',
+    subtitle: 'ETH • Mainnet (Chain ID 1)',
+    symbol: 'Ξ',
+    color: colors.ethereum,
+    enabled: true,
+    supported: true,
+  },
+  {
+    id: 'sepolia',
+    chainKey: 'sepolia',
+    name: 'Sepolia',
+    subtitle: 'SepoliaETH • Testnet (Chain ID 11155111)',
+    symbol: 'Ξ',
     color: colors.cyan,
     enabled: true,
+    supported: true,
   },
   {
     id: 'btc',
     name: 'Bitcoin',
-    subtitle: 'BTC • Mainnet',
+    subtitle: 'BTC • Unsupported in this build',
     symbol: '₿',
     color: colors.bitcoin,
-    enabled: true,
-  },
-  {
-    id: 'eth',
-    name: 'Ethereum',
-    subtitle: 'ETH • ERC-20',
-    symbol: 'Ξ',
-    color: colors.ethereum,
-    enabled: true,
-  },
-  {
-    id: 'bnb',
-    name: 'BNB Smart Chain',
-    subtitle: 'BNB • BEP-20',
-    symbol: 'B',
-    color: colors.warning,
-    enabled: true,
+    enabled: false,
+    supported: false,
   },
   {
     id: 'sol',
     name: 'Solana',
-    subtitle: 'SOL • SPL',
+    subtitle: 'SOL • Unsupported in this build',
     symbol: 'S',
     color: colors.solana,
-    enabled: true,
+    enabled: false,
+    supported: false,
+  },
+  {
+    id: 'bnb',
+    name: 'BNB Smart Chain',
+    subtitle: 'BNB • Unsupported in this build',
+    symbol: 'B',
+    color: colors.warning,
+    enabled: false,
+    supported: false,
   },
   {
     id: 'poly',
     name: 'Polygon',
-    subtitle: 'POL • PoS',
+    subtitle: 'POL • Unsupported in this build',
     symbol: 'P',
     color: colors.polygon,
-    enabled: true,
+    enabled: false,
+    supported: false,
   },
 ];
 
 export default function NetworkManagementScreen() {
   const router = useRouter();
-  const { networkLabel, setNetworkLabel } = useWalletState();
+  const { mode } = useLocalSearchParams<{ mode?: string }>();
+  const manageOnly = mode === 'manage';
+  const { networkLabel, setActiveChain, activeChain } = useWalletState();
   const [networks, setNetworks] = useState<NetworkItem[]>(INITIAL_NETWORKS);
+  const [warningMessage, setWarningMessage] = useState<string | null>(null);
 
   const toggleNetwork = (id: string) => {
     setNetworks((prev) =>
       prev.map((net) =>
-        net.id === id ? { ...net, enabled: !net.enabled } : net
+        net.id === id && net.supported ? { ...net, enabled: !net.enabled } : net
       )
     );
   };
 
   const handleSelectNetwork = (net: NetworkItem) => {
-    setNetworkLabel(net.name);
+    if (manageOnly) return;
+    if (!net.supported || !net.chainKey) {
+      setWarningMessage(`${net.name} is not supported. Only Ethereum Mainnet and Sepolia are active.`);
+      setTimeout(() => setWarningMessage(null), 3000);
+      return;
+    }
+    setActiveChain(net.chainKey);
     router.back();
   };
 
@@ -109,29 +129,41 @@ export default function NetworkManagementScreen() {
 
       <View style={styles.subtitleWrap}>
         <BodyText style={styles.subtitle}>
-          Choose the networks available in your wallet or tap to select the active network.
+          Choose the active network for your wallet. Ethereum Mainnet and Sepolia Testnet are connected via real RPC endpoints.
         </BodyText>
       </View>
 
+      {warningMessage ? (
+        <View style={styles.warningCard}>
+          <Icon name={icons.warning} size={16} color={colors.warning} />
+          <BodyText style={styles.warningText}>{warningMessage}</BodyText>
+        </View>
+      ) : null}
+
       <Card variant="low" padding="none" style={styles.cardGroup}>
         {networks.map((net, index) => {
-          const isSelected = net.name === networkLabel;
+          const isSelected =
+            (net.chainKey === 'mainnet' && (activeChain === 'mainnet' || networkLabel === 'Ethereum')) ||
+            (net.chainKey === 'sepolia' && (activeChain === 'sepolia' || networkLabel === 'Sepolia'));
 
           return (
             <View key={net.id}>
               {index > 0 ? <View style={styles.divider} /> : null}
               <Pressable
+                accessibilityRole="button"
                 onPress={() => handleSelectNetwork(net)}
                 style={({ pressed }) => [
                   styles.networkRow,
                   pressed && styles.rowPressed,
                   isSelected && styles.rowSelected,
+                  !net.supported && styles.rowDisabled,
                 ]}>
                 <View style={styles.rowLeft}>
                   <View
                     style={[
                       styles.iconCircle,
                       { borderColor: net.color },
+                      !net.supported && { opacity: 0.5 },
                     ]}>
                     <BodyText weight="700" style={[styles.symbolText, { color: net.color }]}>
                       {net.symbol}
@@ -139,7 +171,12 @@ export default function NetworkManagementScreen() {
                   </View>
                   <View style={styles.rowMeta}>
                     <View style={styles.nameRow}>
-                      <BodyText weight="600" style={styles.networkName}>
+                      <BodyText
+                        weight="600"
+                        style={[
+                          styles.networkName,
+                          !net.supported && { color: colors.outline },
+                        ]}>
                         {net.name}
                       </BodyText>
                       {isSelected ? (
@@ -148,20 +185,26 @@ export default function NetworkManagementScreen() {
                             Active
                           </BodyText>
                         </View>
+                      ) : !net.supported ? (
+                        <View style={styles.unsupportedPill}>
+                          <BodyText weight="600" style={styles.unsupportedText}>
+                            Unsupported
+                          </BodyText>
+                        </View>
                       ) : null}
                     </View>
                     <BodyText style={styles.networkSub}>{net.subtitle}</BodyText>
                   </View>
                 </View>
 
-                {net.id !== 'all' ? (
+                {net.supported ? (
                   <Toggle
                     value={net.enabled}
                     onValueChange={() => toggleNetwork(net.id)}
                     accessibilityLabel={`Toggle ${net.name} network`}
                   />
                 ) : (
-                  <Icon name={icons.check} size={18} color={colors.cyan} />
+                  <Icon name={icons.block} size={18} color={colors.outline} />
                 )}
               </Pressable>
             </View>
@@ -201,6 +244,38 @@ const styles = StyleSheet.create({
   },
   rowSelected: {
     backgroundColor: 'rgba(35, 74, 213, 0.08)',
+  },
+  rowDisabled: {
+    opacity: 0.6,
+  },
+  unsupportedPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radii.full,
+    backgroundColor: 'rgba(132, 142, 156, 0.12)',
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+  },
+  unsupportedText: {
+    ...typography.caption,
+    fontSize: 10,
+    color: colors.outline,
+  },
+  warningCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: 'rgba(240, 185, 11, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(240, 185, 11, 0.3)',
+    borderRadius: radii.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  warningText: {
+    ...typography.bodySecondary,
+    color: colors.warning,
+    flex: 1,
   },
   rowLeft: {
     flexDirection: 'row',

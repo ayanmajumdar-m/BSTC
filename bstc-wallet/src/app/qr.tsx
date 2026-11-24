@@ -17,7 +17,7 @@ export default function QRScannerScreen() {
   return (
     <View style={[styles.container, { paddingTop: insets.top, paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
       {/* Background simulated optical viewfinder */}
-      <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      <View style={[StyleSheet.absoluteFill, styles.pointerEventsNone]}>
         <View style={styles.darkBackground} />
         <View style={styles.ambientGlow} />
       </View>
@@ -310,5 +310,8 @@ const styles = StyleSheet.create({
   protocolText: {
     ...typography.dataMonoSm,
     color: colors.textSecondary,
+  },
+  pointerEventsNone: {
+    pointerEvents: 'none',
   },
 });
