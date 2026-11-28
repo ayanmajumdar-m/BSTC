@@ -1,102 +1,242 @@
-# BSTC Wallet Handover
+# BSTC Wallet Handover Document
 
-## Project
-BSTC Wallet is a React Native / Expo SDK 57 Android and iOS wallet UI. Android Trust Wallet Core 4.7.3 integration supports Ethereum wallet creation, encrypted mnemonic storage, native restoration, and secure native EIP-1559 transaction signing (native ETH and ERC-20 token contract transfers). Ethereum blockchain connectivity, token querying, and transaction broadcasting are powered by `viem` (`2.58.0`) for Ethereum Mainnet and Sepolia testnet. iOS wallet operations are not implemented.
+## 1. Project Goal
+**BSTC Wallet** is an institutional-grade, cross-platform non-custodial cryptocurrency mobile wallet built with **React Native (0.86.3)**, **Expo SDK 57**, **TypeScript**, and the **Obsidian Terminal** fintech design system.
 
-## Current Android wallet implementation
-- `WalletManager.kt` encapsulates native wallet lifecycle, restoration, concurrency synchronization via `walletLock`, and safe status checks.
-- `BstcWalletModule.kt` delegates directly to `WalletManager` and invokes initialization on Expo module `OnCreate`. It supports constructor injection of `walletManagerProvider` for testing.
-- Native EIP-1559 Ethereum Transaction Signing:
-  - `WalletManager.signTransaction(params: Map<String, Any?>)` implements native signing via Trust Wallet Core 4.7.3 (`AnySigner.nativeSign(signingInput.toByteArray(), CoinType.ETHEREUM.value())`).
+The core objective is providing sovereign cryptographic key management with hardware-backed security, zero private key exposure to the JavaScript engine, and direct node communication for balance querying, fee estimation, and EIP-1559 transaction signing and broadcasting on Ethereum Mainnet and Sepolia testnet.
+
+---
+
+## 2. What Has Been Completed
+
+### A. Android Native Keystore & Cryptographic Layer
+- **Trust Wallet Core 4.7.3 JNI Integration**: Native wallet lifecycle, address derivation, and transaction signing are executed entirely in native Kotlin/C++ code.
+- **Hardware-Backed Keystore Encryption**:
+  - `AesGcmCrypto.kt`: Uses Android Keystore (`AndroidKeyStore`) to generate a non-exportable 256-bit AES master key operating in GCM mode with a 12-byte IV and 128-bit authentication tag.
+  - `WalletStorage.kt`: Encrypted mnemonic payload stored on private internal storage using `AtomicFile` to eliminate file corruption risks during write operations.
+- **Wallet Lifecycle & Session Management**:
+  - `WalletManager.kt`: Encapsulates wallet initialization, BIP-39 mnemonic creation, restoration, address derivation (`m/44'/60'/0'/0/0`), and session locking/unlocking.
+  - Concurrency protected with a private mutual-exclusion lock (`synchronized(walletLock)`).
+  - Keystore status synchronized via `getStatus()` (`initialized`, `created`, `locked`, `error`).
+- **Native EIP-1559 Transaction Signing**:
+  - Native signing via `AnySigner.nativeSign` with `CoinType.ETHEREUM`.
   - Supports both native ETH transfers (`amountWei > 0`, `data = null`) and ERC-20 contract calls (`amountWei = "0"`, `data = 0x...` calldata hex bytes).
-  - Private key is derived natively on demand from the active `HDWallet.getKeyForCoin(CoinType.ETHEREUM)` and is never exposed to JavaScript or logged.
-  - Validates recipient hex address (`isAddress`), chain ID (positive number), nonce (non-negative integer), gas limit, max fee per gas, and max priority fee per gas.
-  - Enforces active sender validation: `expectedSender` must match the derived native address of the active wallet to prevent spoofing or signing from an inactive context.
-  - Enforces wallet lock validation: rejects signing with `IllegalStateException("Wallet is locked. Unlock before signing transactions.")` if locked or uninitialized.
-  - Protobuf encoding via `wallet.core.jni.proto.Ethereum.SigningInput`:
-    - Encodes big integers (`chainId`, `nonce`, `gasLimit`, `maxFeePerGas`, `maxPriorityFeePerGas`, `amount`) as `ByteString` with leading zero-sign bytes stripped.
-    - Encodes calldata `data` byte string for contract calls.
-    - Specifies `Ethereum.TransactionMode.Enveloped` and `Ethereum.Transaction.Transfer`.
-    - Derives signed enveloped RLP bytes (`output.encoded.toByteArray()`) starting with `0x02`.
-  - Returns strictly safe signing metadata: `signedTransaction` (0x hex), `sender` (active address), and `chainId`.
-- Secrets (`mnemonic`, private keys) remain entirely within native code and are never exposed across the TypeScript bridge except for an explicitly user-triggered `getRecoveryPhrase()` call.
-- `WalletStorage.kt` uses Android `AtomicFile` and `AesGcmCrypto` (non-exportable Android Keystore AES-256 key, GCM mode, 12-byte IV, 128-bit authentication tag).
+  - Private key is derived on-demand from `HDWallet.getKeyForCoin(CoinType.ETHEREUM)` in native memory and wiped immediately after signing.
+  - Validates recipient hex address (`isAddress`), chain ID, nonce, gas limit, max fee per gas, max priority fee per gas, and active sender matching.
+  - Rejects signing attempts when the keystore session is locked (`IllegalStateException`).
+  - Serializes protobuf `Ethereum.SigningInput` with `ByteString` big-endian encoding, outputting enveloped raw transaction hex (`0x02...`).
 
-## Ethereum Blockchain Connectivity, Tokens & Transaction Broadcasting
-- Powered by `viem` (`2.58.0`).
-- Networks supported:
-  - Ethereum Mainnet (Chain ID 1, symbol ETH)
-  - Sepolia Testnet (Chain ID 11155111, symbol SepoliaETH)
-- ERC-20 Token Registry (`src/config/tokens.ts`):
-  - Verified Circle Sepolia USDC contract address: `0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238` (decimals: 6, verified against official Circle developer documentation).
-  - Registry helpers: `getTokenByAddress`, `getTokensForChain`, `isSupportedTokenContract`, `addCustomToken`.
-- ERC-20 Token Query Service (`src/services/ethereum/tokens.ts`):
-  - `fetchTokenMetadata(tokenAddress, chainKey)`: Queries name, symbol, decimals via `viem` `erc20Abi`.
-  - `fetchTokenBalance(tokenAddress, walletAddress, chainKey)`: Queries balance using `balanceOf` and formats with `formatUnits(raw, decimals)`.
-  - `fetchMultipleTokenBalances(tokenAddresses, walletAddress, chainKey)`: Multi-token balance query.
-- RPC & Transaction Architecture (`src/services/ethereum/transactions.ts`):
-  - `validateErc20TransferParameters(params)`: Validates recipient address (`0x...`), non-zero, non-contract recipient, registered token contract, positive amount within token decimals (no floating point precision loss), and calldata encoding with `encodeFunctionData` (`0xa9059cbb`).
-  - `prepareErc20Transfer(...)`: Queries pending nonce, estimates EIP-1559 fees with 1 gwei floor, estimates gas limit with 65k floor + 20% buffer, and enforces dual balance checks: sender token balance >= transfer amount AND sender native ETH balance >= estimated gas fee.
-  - `signAndBroadcastErc20Transfer(...)`: Enforces in-flight deduplication locks, signs natively via `WalletManager.signTransaction` with `amountWei: "0"` and calldata, validates output sender/chainId, and broadcasts via `client.sendRawTransaction`.
-  - Receipt polling via `waitForTransactionConfirmation`.
-- Wallet State Integration (`src/state/wallet-state.tsx`):
-  - State fields: `activeChain`, `balance`, `rawBalance`, `formattedBalance`, `tokenBalances`, `isFetchingBalance`, `balanceError`, `chainId`, `blockNumber`, `isOnline`.
-  - Action methods: `sendEth(to, amountEth)`, `sendErc20(tokenAddress, recipient, amount)`, `refreshBalance()`.
-- Screen Integration:
-  - `src/app/send/index.tsx`: Wires `sendErc20` for USDC on Sepolia, displaying live token balances and executing transfers with native signing.
-  - `src/app/token/[id].tsx`: Wires live Sepolia USDC balance, display symbol, and official Circle contract address copy.
-  - `src/app/(tabs)/history.tsx`: Formats ERC-20 token transactions (`Sent USDC`, `-X.XX USDC`).
-  - `src/hooks/usePortfolio.ts`: Connects real Sepolia USDC portfolio balance.
+### B. Ethereum Blockchain Connectivity & ERC-20 Engine (viem 2.58.0)
+- **Node RPC Client (`src/config/rpc.ts`, `src/services/ethereum/client.ts`)**:
+  - Configured for Ethereum Mainnet (Chain ID 1, ETH) and Sepolia Testnet (Chain ID 11155111, SepoliaETH).
+  - Supports runtime custom RPC URL overrides with automatic fallback endpoints.
+  - Live chain ID verification, block number query, and balance normalization.
+- **ERC-20 Token Support (`src/config/tokens.ts`, `src/services/ethereum/tokens.ts`)**:
+  - Verified Circle Sepolia USDC contract address (`0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238`, 6 decimals) grounded in official Circle developer documentation.
+  - Metadata queries (`name`, `symbol`, `decimals`) via `viem` `erc20Abi`.
+  - Balance retrieval using `balanceOf` and formatting using `formatUnits`.
+- **Transaction Preparation & Dual-Balance Verification (`src/services/ethereum/transactions.ts`)**:
+  - Input validation: checks valid address, non-zero transfer, non-contract recipient address, and token decimals precision limits (rejecting floating-point truncation).
+  - Calldata encoding: encodes `transfer(address,uint256)` via `encodeFunctionData` (`0xa9059cbb`) using pure `bigint` arithmetic.
+  - Fee estimation: EIP-1559 gas estimation with 1 gwei floor; gas limit estimation with 65k floor and 20% safety buffer.
+  - Dual-balance enforcement: verifies both sender token balance >= transfer amount AND sender ETH balance >= estimated gas fee before signing.
+  - Broadcasting & Confirmation: in-flight duplicate submission locks; broadcasts signed raw hex via `client.sendRawTransaction`; polls receipt confirmation via `waitForTransactionReceipt`.
 
-## Relevant files
-- Ethereum Configuration: `bstc-wallet/src/config/rpc.ts`
-- Ethereum Client Service: `bstc-wallet/src/services/ethereum/client.ts`, `bstc-wallet/src/services/ethereum/index.ts`
-- Ethereum Transaction Service: `bstc-wallet/src/services/ethereum/transactions.ts`
-- Ethereum Tests: `bstc-wallet/src/services/ethereum/__tests__/ethereum.test.ts`
-- State Management: `bstc-wallet/src/state/wallet-state.tsx`, `bstc-wallet/src/hooks/usePortfolio.ts`
-- Screen Integration: `bstc-wallet/src/app/(tabs)/index.tsx`, `bstc-wallet/src/app/settings/network-management.tsx`, `bstc-wallet/src/app/token/[id].tsx`, `bstc-wallet/src/app/send/index.tsx`, `bstc-wallet/src/app/(tabs)/history.tsx`, `bstc-wallet/src/app/token/select.tsx`
-- Native module: `bstc-wallet/modules/bstc-wallet/android/src/main/java/expo/modules/bstcwallet/BstcWalletModule.kt`
-- Wallet manager: `bstc-wallet/modules/bstc-wallet/android/src/main/java/expo/modules/bstcwallet/WalletManager.kt`
-- Native test suites:
-  - `bstc-wallet/modules/bstc-wallet/android/src/androidTest/java/expo/modules/bstcwallet/BstcWalletCoreInstrumentedTest.kt`
-  - `bstc-wallet/modules/bstc-wallet/android/src/androidTest/java/expo/modules/bstcwallet/WalletManagerInstrumentedTest.kt`
-  - `bstc-wallet/modules/bstc-wallet/android/src/androidTest/java/expo/modules/bstcwallet/BstcWalletCryptoInstrumentedTest.kt`
-  - `bstc-wallet/modules/bstc-wallet/android/src/androidTest/java/expo/modules/bstcwallet/WalletStorageInstrumentedTest.kt`
+### C. State Layer & UI State Coupling
+- **Startup Synchronization (`src/app/_layout.tsx`)**:
+  - Gated root navigation redirection on `isLoading`, preventing startup race conditions where an active wallet keystore was momentarily assumed non-existent before `refreshStatus()` resolved.
+- **Wallet State Store (`src/state/wallet-state.tsx`)**:
+  - Manages wallet status, address, active chain, native & token balances, pending transaction tracks, and error states.
+  - Exposes actions: `createWallet`, `importWallet`, `lockWallet`, `unlockWallet`, `getRecoveryPhrase`, `sendEth`, `sendErc20`, `refreshBalance`, `setActiveChain`.
+- **Portfolio & Home (`src/hooks/usePortfolio.ts`, `src/app/(tabs)/index.tsx`)**:
+  - Purged all hardcoded mock portfolios (`$24,582.40`, fake Bitcoin/Solana/USDT).
+  - Dynamically calculates portfolio value from real on-chain ETH and Sepolia USDC balances.
+  - Network switching updates balance, symbol (`ETH` vs `SepoliaETH`), and token cards in real time.
+  - Displays error banners on RPC failure; dims disabled actions (Buy/Swap).
+- **History & Details (`src/app/(tabs)/history.tsx`, `src/app/history/[id].tsx`)**:
+  - Purged static `MOCK_HISTORY`.
+  - Connects directly to local tracked transactions with real hashes, timestamps, gas details, status badges, and external Etherscan links.
+- **Send & Receive (`src/app/send/index.tsx`, `src/app/send/recipient.tsx`, `src/app/receive/index.tsx`)**:
+  - Dynamic token selector, live balance display, and gas fee estimation.
+  - Integrated `Clipboard.getStringAsync()` for pasting addresses and recovery phrases.
+  - Dynamic QR code generation for the active address.
+  - Added upfront `EmptyState` with `Unlock Wallet` action when the keystore session is locked.
+- **Settings & Account Security (`src/app/(tabs)/settings.tsx`, `src/app/settings/account.tsx`, `src/app/settings/security.tsx`)**:
+  - Removed dummy user profiles ("Alex Vance").
+  - Displays active wallet name, truncated address, derivation standard (BIP-39/BIP-44), and Android Keystore AES-256-GCM enclave status.
+  - Added "Session & Lock" section with live "Lock Wallet Now" / "Unlock Wallet" toggling.
+  - Direct link to view seed phrase via `getRecoveryPhrase()`.
 
-## Real Ethereum Mainnet & Sepolia UI Audit & Integration
-- Purged all random, hardcoded, and placeholder mock wallet and transaction data across the app:
-  - `src/state/wallet-state.tsx`: Synchronized network switching via `setActiveChain` and `setNetworkLabel` to immediately re-verify chain ID, block number, native balances, and token balances from the target network.
-  - `src/hooks/usePortfolio.ts`: Purged hardcoded `$24,582.40`, fake Bitcoin, fake Solana, fake USDT, and static `+5.4%` change. Dynamically presents real SepoliaETH + Sepolia USDC rows on Sepolia, and native ETH on Mainnet. Returns `$0.00` and empty token lists when locked or uninitialized. Connects `recentActivity` to real tracked wallet transactions.
-  - `src/components/wallet/RecentActivity.tsx`: Added empty state rendering ("No recent transactions") instead of an empty box.
-  - `src/components/ui/QuickAction.tsx`: Added `disabled?: boolean` prop with dimmed styling (`opacity: 0.5`) and disabled accessibility state.
-  - `src/app/(tabs)/index.tsx`: Wires `balanceError` warning banner, marks Buy and Swap quick actions disabled, and presents clean empty states when token list is empty.
-  - `src/app/(tabs)/history.tsx`: Completely purged `MOCK_HISTORY` array ("Received Bitcoin", "Swapped Solana", "Minted CyberPunk #420"). Groups only real transactions under "Today" with proper empty states.
-  - `src/app/history/[id].tsx`: Connected directly to `transactions` in `wallet-state`. Renders real transaction parameters (hash, block number, gas, nonce, status, timestamp, explorer link via `Linking.openURL`), and `EmptyState` if not found.
-  - `src/app/settings/network-management.tsx`: Configured Ethereum Mainnet and Sepolia as supported active networks; designated Bitcoin, Solana, BNB Chain, and Polygon as unsupported with visual indicators and non-blocking warnings.
-  - `src/app/send/recipient.tsx`: Removed hardcoded addresses and mock contacts; reads real recent transaction recipients or shows empty state; pastes via `Clipboard.getStringAsync()`; navigates to `/qr`.
-  - `src/app/send/index.tsx`: Displays real token balances, formats native ETH or Sepolia USDC, and provides accurate error notifications if an unsupported token is attempted. Added locked/uninitialized state recovery button.
-  - `src/app/receive/index.tsx`: Dynamically binds receive address, QR code, and token names to active network and token context, with empty states and unlock action when locked.
-  - `src/app/token/[id].tsx`: Renders real balances and real filtered transaction history for SepoliaETH and Sepolia USDC. Marks unsupported tokens on active chain with an info card and disabled action buttons.
-  - `src/app/token/manage.tsx`: Filtered `INITIAL_TOKENS` to Ethereum and Sepolia supported tokens.
-  - `src/app/buy/index.tsx`, `buy/processing.tsx`, `buy/completed.tsx`: Replaced mock MoonPay flow and fake timers with clean `EmptyState` explaining fiat purchases are not supported.
-  - `src/app/swap/index.tsx`, `swap/review.tsx`, `swap/processing.tsx`, `swap/completed.tsx`: Replaced mock Uniswap flow with clean `EmptyState` explaining decentralized swaps are not supported in this build.
-  - `src/app/web3/approvals.tsx`: Removed `getMockTokenApprovals()` and displays empty state.
-  - `src/app/(tabs)/web3.tsx`, `src/app/web3/connect.tsx`, `src/app/web3/sign.tsx`: Bound network badges and active addresses to real wallet state.
-  - `src/app/_layout.tsx`: Gated initial navigation redirection on `isLoading`, preventing startup race conditions where an active wallet keystore was momentarily assumed non-existent.
-  - `src/app/onboarding/import.tsx`: Replaced hardcoded sample words in `handlePaste` with genuine `Clipboard.getStringAsync()` retrieval.
-  - `src/app/(tabs)/settings.tsx`: Replaced mock `useSettingsProfile` with `useWalletState()`, rendering active `walletName`, truncated address, and network label.
-  - `src/app/settings/account.tsx`: Fully coupled profile header and details list with `useWalletState()` (`walletName`, full active address with clipboard copy, active network, and Android Keystore AES-256-GCM enclave tier).
-  - `src/app/onboarding/cloud-backup.tsx`: Connected active wallet address to the backup card.
-  - `src/services/mockWallet.ts`: Updated `getTokenDetail` to return verified Circle Sepolia USDC contract address and protocol for USDC, native network for ETH, and empty arrays for fake transaction histories.
-  - `src/app/settings/security.tsx`: Added "Session & Lock" section with real "Lock Wallet Now" / "Unlock Wallet" toggling, and added recovery phrase access row.
+---
 
-## Verification state
-- **TypeScript compilation**: `npx tsc --noEmit` passed with 0 errors across all screens, state stores, and services.
-- **Ethereum Test Suite**: `npm run test:ethereum` passed 37/37 tests across 6 suites (0 failures, 100% pass rate).
-- **Kotlin compilation**: `./gradlew :bstc-wallet:compileDebugKotlin :bstc-wallet:compileDebugAndroidTestKotlin` passed (`BUILD SUCCESSFUL in 48s`).
-- **Knowledge graph**: Updated via `graphify update .` (2051 nodes, 5371 edges, 138 communities).
+## 3. Current State of the Project
 
-## Remaining limitations
-1. ERC-20 token support is currently scoped to USDC on Ethereum Sepolia in the configured token registry. Additional ERC-20 tokens or custom user-imported tokens on Mainnet require registry configuration.
-2. Token allowance approvals (`approve`), swaps, bridges, and dApp sessions are intentionally not implemented.
-3. iOS native Trust Wallet Core integration remains unbuilt.
+- **Readiness**: **~50% - 55%** (Functional Android Alpha / Developer Preview).
+- **Git Repository**: Root repository at `/home/liebe/Projects/BSTC` tracked to `git@github.com:ayanmajumdar-m/BSTC.git` on branch `main`.
+- **Platform Support**:
+  - **Android**: Fully functional for wallet creation, keystore storage, ETH/USDC querying, signing, and broadcasting.
+  - **iOS**: Scaffolding only (`BstcWalletModule.swift` is unimplemented).
+- **Environment**:
+  - Linux (Fedora), Node v26.13.0
+  - React Native 0.86.3, React 19.2.3, Expo SDK 57.0.24, viem 2.58.0
+  - Android compileSdk 36, targetSdk 36, minSdk 24, Kotlin 2.1.20, Gradle 8.13+
+  - Trust Wallet Core 4.7.3
+
+---
+
+## 4. Files Created or Modified
+
+| Path | Status | Purpose |
+| :--- | :---: | :--- |
+| `bstc-wallet/modules/bstc-wallet/android/src/main/java/expo/modules/bstcwallet/WalletManager.kt` | Created | Native wallet lifecycle, keystore operations, Trust Wallet Core 4.7.3 signing |
+| `bstc-wallet/modules/bstc-wallet/android/src/main/java/expo/modules/bstcwallet/AesGcmCrypto.kt` | Created | Android Keystore 256-bit AES-GCM encryption/decryption helper |
+| `bstc-wallet/modules/bstc-wallet/android/src/main/java/expo/modules/bstcwallet/WalletStorage.kt` | Created | Encrypted atomic file persistence for wallet mnemonic |
+| `bstc-wallet/modules/bstc-wallet/android/src/main/java/expo/modules/bstcwallet/BstcWalletModule.kt` | Modified | Expo native module bridge exposing methods to React Native |
+| `bstc-wallet/modules/bstc-wallet/android/build.gradle` | Modified | Added Trust Wallet Core 4.7.3 dependencies and protobuf runtime |
+| `bstc-wallet/modules/bstc-wallet/src/BstcWalletModule.ts` | Modified | TypeScript bridge interface and type definitions |
+| `bstc-wallet/src/config/rpc.ts` | Created | Ethereum Mainnet and Sepolia RPC configuration |
+| `bstc-wallet/src/config/tokens.ts` | Created | Verified Circle Sepolia USDC token registry |
+| `bstc-wallet/src/services/ethereum/client.ts` | Created | viem RPC client creation, balance, block number, and network queries |
+| `bstc-wallet/src/services/ethereum/tokens.ts` | Created | ERC-20 metadata and `balanceOf` querying engine |
+| `bstc-wallet/src/services/ethereum/transactions.ts` | Created | EIP-1559 preparation, gas estimation, calldata encoding, dual-balance verification, broadcast |
+| `bstc-wallet/src/services/ethereum/__tests__/ethereum.test.ts` | Created | 17 unit tests for RPC client, fees, balance formatting, signing, and broadcasting |
+| `bstc-wallet/src/services/ethereum/__tests__/tokens.test.ts` | Created | 20 unit tests for ERC-20 registry, metadata, balance query, calldata, and dual-balance checks |
+| `bstc-wallet/scripts/register-loader.mjs` & `ts-resolver.mjs` | Created | Node test loaders for executing TypeScript tests with path alias resolution |
+| `bstc-wallet/src/state/wallet-state.tsx` | Modified | React Context state store managing native wallet, viem balances, and active transactions |
+| `bstc-wallet/src/hooks/usePortfolio.ts` | Modified | Portfolio balance calculation dynamically computed from on-chain balances |
+| `bstc-wallet/src/services/mockWallet.ts` | Modified | Purged mock transaction histories; added USDC branch with Circle Sepolia contract |
+| `bstc-wallet/src/app/_layout.tsx` | Modified | Gated root navigation redirection on `isLoading` |
+| `bstc-wallet/src/app/(tabs)/index.tsx` | Modified | Live portfolio header, error state banner, disabled quick action indicators |
+| `bstc-wallet/src/app/(tabs)/history.tsx` | Modified | Live transaction history feed and empty state |
+| `bstc-wallet/src/app/(tabs)/settings.tsx` | Modified | Connected profile card to active wallet name, address, and network |
+| `bstc-wallet/src/app/(tabs)/web3.tsx` | Modified | Bound network badges and truncated address |
+| `bstc-wallet/src/app/history/[id].tsx` | Modified | Connected transaction details to real tracked transaction state |
+| `bstc-wallet/src/app/onboarding/import.tsx` | Modified | Replaced dummy words in `handlePaste` with `Clipboard.getStringAsync()` |
+| `bstc-wallet/src/app/onboarding/cloud-backup.tsx` | Modified | Connected active wallet address to backup display |
+| `bstc-wallet/src/app/send/index.tsx` | Modified | Live balance, gas estimation, USDC transfer, and locked state recovery |
+| `bstc-wallet/src/app/send/recipient.tsx` | Modified | Clipboard paste and real recent recipient list |
+| `bstc-wallet/src/app/receive/index.tsx` | Modified | Active address QR code, copy button, and locked state recovery |
+| `bstc-wallet/src/app/settings/account.tsx` | Modified | Active wallet address copy, network display, and enclave security tier |
+| `bstc-wallet/src/app/settings/security.tsx` | Modified | Added session lock/unlock toggle and manual seed phrase view row |
+| `bstc-wallet/src/app/settings/network-management.tsx` | Modified | Active networks configured for Mainnet & Sepolia; other chains marked unsupported |
+| `bstc-wallet/src/app/buy/*` & `swap/*` | Modified | Replaced fake MoonPay/Uniswap simulators with clean `EmptyState` explaining unbuilt status |
+| `bstc-wallet/src/app/web3/approvals.tsx` | Modified | Purged fake unlimited approvals; displays clean empty state |
+| `bstc-wallet/modules/bstc-wallet/android/src/androidTest/...` | Created | Android instrumentation tests for keystore crypto, storage, and Trust Wallet Core signing |
+| `HANDOVER.md` | Modified | Comprehensive technical handover document for future sessions |
+
+---
+
+## 5. Important Decisions and Assumptions
+
+1. **Security-First Enclave Boundary**:
+   - Private keys and mnemonics are stored exclusively in native Android memory and hardware-backed keystore files. They are never serialized across the React Native bridge, except when the user explicitly opens `SecretPhraseScreen` to verify their backup.
+2. **Viem for RPC & Networking, Trust Wallet Core for Signing**:
+   - Viem handles transaction preparation, gas fee estimation, calldata encoding, broadcasting, and receipt confirmation.
+   - Native Trust Wallet Core 4.7.3 handles private key management, signature generation (`AnySigner`), and RLP envelope encoding.
+3. **Pure BigInt Arithmetic**:
+   - Floating-point calculations are strictly prohibited for financial/crypto amounts. All wei, gwei, and token base unit conversions use `parseUnits`, `formatUnits`, and native `bigint`.
+4. **Enveloped EIP-1559 Standard**:
+   - Transaction signing generates enveloped type-2 transactions starting with `0x02` bytes. Legacy transactions are not used for transfers.
+5. **In-Flight Deduplication Lock**:
+   - An active lock prevents double-submission if the user taps "Send" multiple times while an RPC call or native signing operation is in progress.
+6. **Graceful Degraded States**:
+   - Rather than displaying mock data or crashing when features are unbuilt (Buy, Swap, dApp approvals), the UI displays clear, honest `EmptyState` components explaining that the feature is disabled in this milestone.
+
+---
+
+## 6. Commands and Tests Already Run
+
+### A. TypeScript Typecheck
+```bash
+cd /home/liebe/Projects/BSTC/bstc-wallet && npx tsc --noEmit
+# Result: 0 errors (Exit code 0)
+```
+
+### B. Ethereum & ERC-20 Unit Test Suite
+```bash
+cd /home/liebe/Projects/BSTC/bstc-wallet && npm run test:ethereum
+# Result: 37/37 passing across 6 suites (0 failures, 100% pass rate)
+# Execution: Node native test runner with custom ESM TypeScript loader
+```
+
+### C. Kotlin Native Module & Android Test Compilation
+```bash
+cd /home/liebe/Projects/BSTC/bstc-wallet/android
+./gradlew :bstc-wallet:compileDebugKotlin :bstc-wallet:compileDebugAndroidTestKotlin
+# Result: BUILD SUCCESSFUL (87 actionable tasks: 1 executed, 86 up-to-date)
+```
+
+### D. Knowledge Graph Update
+```bash
+cd /home/liebe/Projects/BSTC && graphify update .
+# Result: 2051 nodes, 5371 edges, 138 communities updated
+```
+
+### E. Git Synchronization
+```bash
+cd /home/liebe/Projects/BSTC
+git remote set-url origin git@github.com:ayanmajumdar-m/BSTC.git
+git push -u origin main
+# Result: Synced to remote main (60d3812..aca35c7)
+```
+
+---
+
+## 7. Errors, Failed Attempts, and Unresolved Issues
+
+1. **Root Navigation Startup Race Condition (Resolved)**:
+   - *Error*: Initial app launch redirected to `/welcome` for 50ms before bouncing back to `/(tabs)`.
+   - *Root Cause*: `useWalletState` initializes `hasWallet: false` while `refreshStatus()` queries the native keystore asynchronously.
+   - *Fix*: Added `isLoading` guard to `_layout.tsx` (`if (!navReady || isLoading) return;`).
+2. **Clipboard Paste Decoupling in Onboarding (Resolved)**:
+   - *Error*: Pasting a 12-word recovery phrase on the import screen inserted hardcoded dummy words.
+   - *Fix*: Wired `Clipboard.getStringAsync()` from `expo-clipboard`.
+3. **BadgeTone Type Mismatches (Resolved)**:
+   - *Error*: TS2322 in `history/[id].tsx` (`critical` and `attention` were rejected by `BadgeTone`).
+   - *Fix*: Corrected to `error` and `warning`.
+4. **Git Repository Root Mismatch (Resolved)**:
+   - *Error*: An isolated `.git` had been created inside `bstc-wallet/` instead of the root directory.
+   - *Fix*: Backed up nested git directory, initialized root repo with remote history from `https://github.com/ayanmajumdar-m/BSTC.git`, and synchronized via SSH key.
+5. **Public RPC Rate Limiting (Unresolved / Risk)**:
+   - *Issue*: Current configuration relies on free public RPC URLs (`cloudflare-eth.com`, `sepolia.drpc.org`). They will fail under continuous production load.
+   - *Required Action*: Replace with dedicated RPC provider keys (Infura, Alchemy, QuickNode) configured via secure backend proxy or runtime settings.
+6. **Biometric Signing Challenge (Unresolved / Security Need)**:
+   - *Issue*: Transactions can be signed without requiring Android `BiometricPrompt` or PIN authentication once the wallet is unlocked.
+   - *Required Action*: Implement biometric/PIN prompt before triggering `nativeSignTransaction`.
+7. **iOS Native Implementation (Unresolved)**:
+   - *Issue*: `modules/bstc-wallet/ios/BstcWalletModule.swift` is scaffolding. iOS native signing and Keychain storage are unbuilt.
+8. **Incoming Transaction Tracking (Unresolved)**:
+   - *Issue*: Local transaction history only captures outgoing transactions broadcast from this device. Transfers received from other accounts do not appear.
+   - *Required Action*: Integrate an on-chain transfer indexer (e.g. Alchemy Transfers API or Etherscan API).
+
+---
+
+## 8. Clear Next Steps for Future Sessions
+
+### Milestone 1: Security & Authentication Hardening
+1. **Biometric / PIN Authorization on Signing**:
+   - Integrate `expo-local-authentication` or native Android `BiometricPrompt`.
+   - Enforce authentication challenge before invoking `sendEth` or `sendErc20`.
+2. **Dedicated RPC Infrastructure**:
+   - Set up API key configuration for Alchemy or Infura in `src/config/rpc.ts`.
+   - Implement automatic fallback retry logic when an RPC node returns 429 or network timeout.
+
+### Milestone 2: Production Token Management & Indexing
+1. **Mainnet Token Directory & Custom Token Import**:
+   - Expand `src/config/tokens.ts` with verified Mainnet token contracts (USDC, USDT, DAI, LINK, UNI).
+   - Build `"Add Custom Token"` screen allowing users to input contract addresses, query metadata dynamically, and track balances.
+2. **On-Chain Transaction Indexer**:
+   - Integrate Alchemy Transfers API or Etherscan API to fetch full incoming and outgoing transaction history for the active address.
+
+### Milestone 3: iOS Native Core Parity
+1. **iOS Native Module Implementation**:
+   - Implement `BstcWalletModule.swift` using Trust Wallet Core SPM / CocoaPods.
+   - Implement encrypted mnemonic storage in Apple Keychain with Secure Enclave protection.
+   - Achieve parity with `WalletManager.kt` API for iOS.
+
+### Milestone 4: Production Release Preparation
+1. **Android App Bundle & Keystore**:
+   - Configure production signing keystore (`.jks`) in `android/app/build.gradle`.
+   - Configure ProGuard/R8 optimization rules for Trust Wallet Core C++ libraries.
+2. **Crash Reporting**:
+   - Add Sentry or EAS Observe for native crash logging and error diagnostics.
